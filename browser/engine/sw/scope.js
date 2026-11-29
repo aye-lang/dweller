@@ -83,6 +83,7 @@ class Client {
   get type() { return 'window'; }
   get frameType() { return 'top-level'; }
   postMessage(message) {
+    if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Client': 1 argument required, but only 0 present.");
     ask('post', this._id, ak.serialize(message));
   }
 }

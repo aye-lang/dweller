@@ -94,6 +94,7 @@
     def('onconnect', null);
   } else {
     def('postMessage', function postMessage(value, transfer) {
+      if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': 1 argument required, but only 0 present.");
       links.post(value, transfer);
     });
   }

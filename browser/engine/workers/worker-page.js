@@ -37,6 +37,7 @@
       workers.set(this._id, this);
     }
     postMessage(value, transfer) {
+      if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Worker': 1 argument required, but only 0 present.");
       if (!workers.has(this._id)) return;
       links.post(this._id, value, transfer);
     }

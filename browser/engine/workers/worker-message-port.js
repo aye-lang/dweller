@@ -14,6 +14,7 @@
       get onmessage() { return this.#onmessage; }
       set onmessage(f) { this.#onmessage = typeof f === 'function' ? f : null; this.start(); }
       postMessage(value, transfer) {
+        if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'MessagePort': 1 argument required, but only 0 present.");
         const to = others.get(this);
 
         if (typeof to === 'function') {

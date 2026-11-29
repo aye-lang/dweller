@@ -2,7 +2,7 @@ use super::*;
 
 const REGISTERED: &[&str] = &[
     "before true undefined | registered /serviceworker/ worker.js installing truetrue | ready true true | states installed,activating,activated",
-    "controller true | worker says {\"seen\":\"install,activate\",\"scope\":\"/serviceworker/\",\"isWorker\":true} | same true true list 1 | worker.js SecurityError | plain.txt SecurityError | missing.js TypeError | wide scope SecurityError | unregister true false undefined",
+    "controller true | worker says {\"seen\":\"install,activate\",\"scope\":\"/serviceworker/\",\"isWorker\":true,\"bare\":\"TypeError\"} | same true true list 1 | worker.js SecurityError | plain.txt SecurityError | missing.js TypeError | wide scope SecurityError | unregister true false undefined",
 ];
 const FETCHED: &str = "made 201 worker made by the worker for POST  | proxied: plain text from the server | plain plain text from the server | broken TypeError | xhr 201 made by the worker for GET  | clients fetch.html";
 const NAVIGATED: &str = "a page made by the worker, controlled true, navigate document, made by the worker for GET document";
