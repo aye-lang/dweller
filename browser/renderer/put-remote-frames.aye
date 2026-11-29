@@ -5,30 +5,48 @@ import std.math
 import std.mem.AllocError
 import std.text
 
+let SUBFRAMES_ROOM: usize = 983040
+
 // chromium: third_party/blink/renderer/core/frame/remote_frame_view.cc (PropagateFrameRectsInternal)
-fn putRemoteFrames(r: *TabRenderer, out: *mut text.Builder, list: *paint.DisplayList, p: *mut engine.Page, origin: [2]f64) AllocError!void {
+fn putRemoteFrames(r: *TabRenderer, out: *mut text.Builder, list: *paint.DisplayList, p: *mut engine.Page, origin: [2]f64, said: *mut usize) AllocError!bool {
+    var left_out = false
+
     for k in 0..p.frames.len() {
         let f = p.frames.items()[k]
 
         if !f.page.remote {
-            try putRemoteFrames(r, out, list, f.page, origin)
+            left_out = (try putRemoteFrames(r, out, list, f.page, origin, said)) || left_out
 
             continue
         }
 
         let at = engine.frameRect(p, k) orelse continue
-        let size = [2]f64{math.floor(at.w * r.scale + 0.5), math.floor(at.h * r.scale + 0.5)}
+        let size = [2]f64{subframePx(at.w * r.scale), subframePx(at.h * r.scale)}
+        let room = SUBFRAMES_ROOM - math.minOf(usize, SUBFRAMES_ROOM, out.len() + f.page.url.href.len)
+        let name = utf8Cut(p.doc.attr(f.el, "name") orelse "", math.minOf(usize, room, ipc.MAX_SUBFRAME_NAME))
         var holder = p.id
 
-        if size[0] < 1.0 || size[1] < 1.0 { continue }
+        if said.* >= ipc.MAX_SUBFRAMES || room == 0 {
+            left_out = true
+
+            continue
+        }
+
         if p.parent == null { holder = 0 }
 
-        var s = ipc.Subframe { key: f.page.id, x: 0.0, y: 0.0, width: size[0] as u32, height: size[1] as u32, clip: [4]u32{0, 0, 0, 0}, url: f.page.url.href, holder: holder, sandbox: engine.ownerSandbox(p, f.el), name: p.doc.attr(f.el, "name") orelse "" }
+        var s = ipc.Subframe { key: f.page.id, x: 0.0, y: 0.0, width: size[0] as u32, height: size[1] as u32, clip: [4]u32{0, 0, 0, 0}, url: f.page.url.href, holder: holder, sandbox: engine.ownerSandbox(p, f.el), name: name }
 
         if f.page.prefers_dark |dark| { s.scheme = 1 + dark as u32 }
         if paint.shownFrame(list, f.page.tree.?) |shown| { placeShown(r, &mut s, shown, origin) }
         if engine.frameIgnoresPointer(p, k) || paint.coveredFrame(list, f.page.tree.?) { s.hit_test = 1 }
 
+        s.width = math.max(size[0], 1.0) as u32
+        s.height = math.max(size[1], 1.0) as u32
+        s.x = subframeAt(s.x)
+        s.y = subframeAt(s.y)
         try ipc.putSubframe(out, s)
+        said.* += 1
     }
+
+    return left_out
 }

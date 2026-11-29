@@ -1,8 +1,12 @@
 import net
 import url.Url
 
-fn linkFetched(p: *mut Page, target: *Url, req: net.Request) u32 {
-    let res = net.request(p.alloc, target, req) catch |e| {
+fn linkFetched(p: *mut Page, target: *Url, req: net.Request, rel: LinkRelation) u32 {
+    var timed: ?*mut Page = p
+
+    if rel == LinkRelation.Stylesheet { timed = null }
+
+    let res = timedRequest(timed, "link", p.alloc, target, req) catch |e| {
         return LINK_FAILED
     }
 

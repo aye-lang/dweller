@@ -1,0 +1,21 @@
+fn appendDeclaringInterface(it: *mut Interp, key: u32, thisv: Value) JsError!void {
+    if !isObject(thisv) {
+        return
+    }
+
+    var cur = objectOf(thisv)
+
+    while cur != NONE && it.heap.findProp(cur, key) == null {
+        cur = it.heap.obj(cur).proto
+    }
+
+    if cur == NONE {
+        return
+    }
+
+    if it.heap.findProp(cur, A_CONSTRUCTOR) |i| {
+        try it.msg.append(" on '")
+        try it.appendString(&mut it.msg, try it.getProp(it.heap.obj(cur).props[i].value, A_NAME))
+        try it.msg.append("'")
+    }
+}

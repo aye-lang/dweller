@@ -1,0 +1,45 @@
+import std.math
+import std.mem.AllocError
+
+fn renderOscillator(cx: *mut Context, id: u32, n: *mut Node, q0: u64) AllocError!void {
+    n.channels = 1
+
+    for i in 0..QUANTUM {
+        n.out[0][i] = 0.0
+    }
+
+    let ps = n.params.items()
+
+    ps[0].compute(q0, cx.rate)
+    ps[1].compute(q0, cx.rate)
+
+    if n.play == 0 || n.play == 3 {
+        return
+    }
+
+    let nyquist = cx.rate / 2.0
+
+    for i in 0..QUANTUM {
+        let f = q0 + i as u64
+
+        if f < n.start_frame {
+            continue
+        }
+
+        if f >= n.stop_frame {
+            n.play = 3
+            break
+        }
+
+        let hz = math.clamp(ps[0].values[i] * math.pow(2.0, ps[1].values[i] / 1200.0), -nyquist, nyquist)
+
+        n.play = 2
+        n.out[0][i] = waveAt(n.wave, n.phase) as f32
+        n.phase += hz / cx.rate
+        n.phase -= math.floor(n.phase)
+    }
+
+    if n.play == 3 {
+        try cx.ended.append(id)
+    }
+}

@@ -45,6 +45,9 @@
 #                    preflight (OPTIONS with Access-Control-Request-Method)
 #   /fetch-redirect/STATUS  (any method) STATUS to /fetch-echo?redirected
 #   /fetch-redirect-to?URL  (any method) 307 to URL
+#   /fetch-status/STATUS  (any method) STATUS with the body "status STATUS"
+#                    (none for 204), Content-Type text/plain, X-Status:
+#                    STATUS and ACAO *
 #   /preflight/NAME  (any method) records the method, path and
 #                    Access-Control-Request-Headers (in /log) and answers
 #                    ACAO *; OPTIONS also allows PUT and x-test for 60 s
@@ -78,12 +81,17 @@
 #   /acao/NAME       the file NAME (as /slow/NAME, at once) with
 #                    Access-Control-Allow-Origin: the request's Origin (or
 #                    *) and Access-Control-Allow-Credentials: true
+#   /tao/NAME        the file NAME with Timing-Allow-Origin listing
+#                    http://example.com and http://127.0.0.1:PORT
 #   /cached/MODE/NAME  a style sheet `.MODE { color: rgb(1, 2, 3) }` with
 #                    the cache headers of MODE: fresh (max-age=3600),
 #                    etag (max-age=0 and an ETag), nocache (no-cache and
 #                    an ETag), plain (none). A matching If-None-Match
 #                    gets 304. Each request is logged ("cached MODE
 #                    200" or "... 304", see /log).
+#   /cached-file/MODE/NAME  the file NAME (as /tao/NAME) with the cache
+#                    headers of MODE (as /cached/); a matching
+#                    If-None-Match gets 304 (logged as /cached/)
 #   /ordered/NAME      an empty response after 50 ms, typed by NAME's
 #                    extension; /order lists the NAMEs in the order the
 #                    requests arrived, /order-at with the ms since the
@@ -437,6 +445,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             else:
                 LOG.append("cached %s 200\n" % mode)
                 self.reply(200, headers, (".%s { color: rgb(1, 2, 3) }" % mode).encode())
+        elif path.startswith("/cached-file/"):
+            mode, _, name = path[len("/cached-file/"):].partition("/")
+            if self.headers.get("If-None-Match") == CACHED_TAG:
+                LOG.append("cached-file %s %s 304\n" % (mode, name))
+                self.reply(304, CACHED[mode])
+            else:
+                LOG.append("cached-file %s %s 200\n" % (mode, name))
+                self.reply_file(name, CACHED[mode])
         elif path.startswith("/ordered/"):
             name = path[len("/ordered/"):]
             ORDER.append(name)
@@ -467,6 +483,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif path.startswith("/acao/"):
             origin = self.headers.get("Origin", "*")
             self.reply_file(path[len("/acao/"):], [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Credentials", "true")])
+        elif path.startswith("/tao/"):
+            port = self.server.server_address[1]
+            self.reply_file(path[len("/tao/"):], [("Timing-Allow-Origin", f"http://example.com, http://127.0.0.1:{port}")])
         elif path.startswith("/logged-acao/"):
             LOG.append("GET %s origin=%s cookie=%s\n" % (path, self.headers.get("Origin", ""), self.headers.get("Cookie", "")))
             origin = self.headers.get("Origin", "*")
@@ -835,6 +854,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if path.startswith("/fetch-redirect/"):
             self.reply(int(path[len("/fetch-redirect/"):]), [("Location", "/fetch-echo?redirected"), ("Access-Control-Allow-Origin", "*")])
+            return
+        if path.startswith("/fetch-status/"):
+            status = int(path[len("/fetch-status/"):])
+            headers = [("Content-Type", "text/plain"), ("X-Status", str(status)), ("Access-Control-Allow-Origin", "*")]
+            self.reply(status, headers, b"" if status == 204 else b"status %d" % status)
             return
         if path == "/fetch-redirect-to":
             self.reply(307, [("Location", urllib.parse.urlsplit(self.path).query), ("Access-Control-Allow-Origin", "*")])

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<title>P</title>
+<body style="margin: 0">
+<script src="/frames/post_message_clone.js"></script>
+<script>
+const host = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+const framed = document.createElement('iframe');
+const said = [];
+const log = (...a) => said.push(a.join(' '));
+addEventListener('message', (e) => {
+  if (e.data === 'ready') return posts(framed.contentWindow, log);
+  log('frame got', e.data);
+  if (!e.data.startsWith('"end"')) return;
+  log('source is the frame', e.source === framed.contentWindow);
+  document.title = said.join(' | ') + ' | done';
+});
+framed.src = 'http://' + host + ':' + location.port + '/ui/oopif-clone-child.html';
+framed.style.cssText = 'display: block; width: 200px; height: 100px; border: 0';
+document.body.appendChild(framed);
+</script>

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<title>Resource Timing after a reload</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self'">
+<script src="/cached-file/fresh/resource-timing/script.js?reload"></script>
+<script src="/cached-file/nocache/resource-timing/script.js?reload"></script>
+<script src="/fail/missing.js"></script>
+<img src="/cached-file/fresh/paint/img/badge.png?reload">
+<pre id="out"></pre>
+<script>
+const mode = e => new URL(e.name).pathname.split('/')[2];
+const line = e => [e.initiatorType, mode(e), e.responseStatus, e.transferSize, e.encodedBodySize, e.decodedBodySize, "'" + e.deliveryType + "'"].join(' ');
+
+addEventListener('load', async () => {
+  await fetch('http://localhost:' + location.port + '/resource-timing/data.txt').catch(() => {});
+  const entries = performance.getEntriesByType('resource').filter(e => e.name.endsWith('?reload') || e.name.includes('/fail/'));
+  const blocked = performance.getEntriesByType('resource').filter(e => e.name.includes('localhost')).length;
+  document.getElementById('out').textContent = entries.map(line).sort().concat('blocked fetch: ' + blocked).join('\n');
+});
+</script>

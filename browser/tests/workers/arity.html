@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<title>Workers: postMessage with no arguments throws a TypeError and sends nothing</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const w = new Worker('arity-worker.js');
+w.onmessage = e => {
+  log('page got', e.data);
+  if (e.data === 'done') w.terminate();
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+try {
+  w.postMessage();
+  log('Worker sent');
+} catch (e) {
+  log('Worker', e instanceof TypeError, e.message);
+}
+w.postMessage('start');
+</script>

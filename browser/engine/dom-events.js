@@ -207,7 +207,7 @@ for (const C of [HTMLBodyElement, HTMLFrameSetElement]) {
 }
 const setAttribute = Element.prototype.setAttribute;
 hidden(Element.prototype, 'setAttribute', function (name, value) {
-  setAttribute.call(this, name, value);
+  setAttribute.apply(this, arguments);
 
   const type = String(name).toLowerCase().slice(2);
 

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<title>Streams TransformStream</title>
+<pre id="out"></pre>
+<script>
+function log(...parts) { document.getElementById('out').textContent += parts.join(' ') + '\n'; }
+// The same output as Node 22: TransformStream and ReadableStream.prototype.pipeThrough.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const why = e => e.name === 'TypeError' ? 'TypeError' : e.message;
+async function settle(p) {
+  try { return ['resolved', await p]; } catch (e) { return ['rejected', e]; }
+}
+function source(chunks) {
+  return new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(x); c.close(); } });
+}
+async function readAll(readable) {
+  const reader = readable.getReader();
+  const out = [];
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return out;
+    out.push(value);
+  }
+}
+const upper = () => new TransformStream({ transform(chunk, c) { c.enqueue(chunk.toUpperCase()); }, flush(c) { c.enqueue('!'); } });
+async function uppercase() {
+  const out = await readAll(source(['a', 'b', 'c']).pipeThrough(upper()));
+  log('uppercase', out.join(','));
+}
+async function identity() {
+  const out = await readAll(source([1, 2, 3]).pipeThrough(new TransformStream()));
+  log('identity', out.join(','));
+}
+async function chain() {
+  const twice = new TransformStream({ transform(chunk, c) { c.enqueue(chunk + chunk); } });
+  const out = await readAll(source(['x', 'y']).pipeThrough(upper()).pipeThrough(twice));
+  log('chain', out.join(','));
+}
+async function throws() {
+  const boom = new Error('transform broke');
+  const ts = new TransformStream({ transform() { throw boom; } });
+  const w = ts.writable.getWriter();
+  const r = ts.readable.getReader();
+  const write = settle(w.write('a'));
+  const [h1, e1] = await settle(r.read());
+  const [h2, e2] = await write;
+  const [h3, e3] = await settle(w.closed);
+  log('throws', h1, e1 === boom, h2, e2 === boom, h3, e3 === boom);
+}
+async function terminate() {
+  const ts = new TransformStream({ transform(chunk, c) { c.enqueue(chunk); c.terminate(); } });
+  const w = ts.writable.getWriter();
+  const r = ts.readable.getReader();
+  const write = settle(w.write('a'));
+  const first = await r.read();
+  const second = await r.read();
+  const [hw] = await write;
+  const [hc, ec] = await settle(w.closed);
+  const [hn, en] = await settle(w.write('b'));
+  log('terminate', first.value, second.done, hw, hc, why(ec), hn, why(en));
+}
+async function backpressure() {
+  let ctl;
+  const ts = new TransformStream({ start(c) { ctl = c; } });
+  const w = ts.writable.getWriter();
+  await sleep(5);
+  const seen = [w.desiredSize, ctl.desiredSize];
+  w.write('a');
+  seen.push(w.desiredSize);
+  let ready = false;
+  w.ready.then(() => { ready = true; });
+  await sleep(5);
+  seen.push(ready);
+  const r = ts.readable.getReader();
+  const got = await r.read();
+  await sleep(5);
+  seen.push(got.value, ready, w.desiredSize, ctl.desiredSize);
+  ctl.enqueue('z');
+  seen.push(ctl.desiredSize);
+  log('backpressure', seen.join(' '));
+}
+async function propagate() {
+  const reason = new Error('stop');
+  const calls = [];
+  const ts = new TransformStream({ cancel(r) { calls.push('cancel ' + (r === reason)); } });
+  const r = ts.readable.getReader();
+  const [ha] = await settle(ts.writable.abort(reason));
+  const [hr, er] = await settle(r.read());
+  const ts2 = new TransformStream();
+  const w2 = ts2.writable.getWriter();
+  const [hc] = await settle(ts2.readable.cancel(reason));
+  const [hw, ew] = await settle(w2.closed);
+  log('propagate', ha, hr, er === reason, hc, hw, ew === reason, calls.join(', '));
+}
+async function locked() {
+  const held = source(['a']);
+  held.getReader();
+  const busy = new TransformStream();
+  busy.writable.getWriter();
+  const errors = [];
+  for (const [from, through] of [[held, new TransformStream()], [source(['a']), busy]]) {
+    try { from.pipeThrough(through); errors.push('none'); } catch (e) { errors.push(why(e)); }
+  }
+  log('locked', errors.join(' '), busy.readable.locked);
+}
+async function text() {
+  const bytes = await readAll(source(['h', 'é', '\ud83d', '\ude00']).pipeThrough(new TextEncoderStream()));
+  const chars = await readAll(source([new Uint8Array([0x68, 0xc3]), new Uint8Array([0xa9, 0x21])]).pipeThrough(new TextDecoderStream()));
+  log('text', bytes.map(b => Array.from(b).join(' ')).join(' | '), chars.join('|'));
+}
+function types() {
+  log('types', typeof TransformStream, typeof TransformStreamDefaultController, typeof ReadableStream.prototype.pipeThrough, ReadableStream.prototype.pipeThrough.length, typeof TextEncoderStream, typeof TextDecoderStream);
+}
+types();
+uppercase().then(identity).then(chain).then(throws).then(terminate).then(backpressure).then(propagate).then(locked).then(text).catch(e => log('FAIL', e));
+</script>

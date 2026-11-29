@@ -1,0 +1,15 @@
+import engine
+import ipc
+
+fn reportPushed(r: *TabRenderer, h: *mut engine.SessionHistory, at: u32) !void {
+    if at <= r.at + 1 { return }
+
+    for i in r.at + 1..at {
+        let e = h.entries.items()[i]
+        var nulls: u32 = 0
+
+        if e.state == null { nulls = 1 }
+
+        try send(r.alloc, r.conn, r.tab, ipc.Message.SameDocument { url: e.href, index: i, nulls: nulls, state: e.state orelse "" })
+    }
+}

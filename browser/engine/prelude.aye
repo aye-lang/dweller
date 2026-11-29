@@ -32,13 +32,7 @@ pub let PRELUDE =
     \\  ak.report(e);
     \\}
     \\
-    \\class DOMException extends Error {
-    \\  constructor(message, name) {
-    \\    super(message === undefined ? '' : String(message));
-    \\    this.name = name === undefined ? 'Error' : String(name);
-    \\  }
-    \\}
-    \\hidden(G, 'DOMException', DOMException);
+    \\const DOMException = G.DOMException;
     \\
     \\// ---- events
     \\
@@ -78,6 +72,7 @@ pub let PRELUDE =
     \\
     \\class CustomEvent extends Event {
     \\  constructor(type, init) {
+    \\    if (arguments.length === 0) throw new TypeError("Failed to construct 'CustomEvent': 1 argument required, but only 0 present.");
     \\    super(type, init);
     \\    this.detail = init && init.detail !== undefined ? init.detail : null;
     \\  }
@@ -537,9 +532,9 @@ pub let PRELUDE =
     \\  }
     \\  ev.isTrusted = true;
     \\  const page = (type === 'DOMContentLoaded' && target === document) || (type === 'load' && target === G);
-    \\  if (page) pageEvent(type, false);
+    \\  if (page) performanceTimeline.pageEvent(type, false);
     \\  const r = dispatch(target, ev);
-    \\  if (page) pageEvent(type, true);
+    \\  if (page) performanceTimeline.pageEvent(type, true);
     \\  return r;
     \\}
     \\
@@ -1450,21 +1445,11 @@ pub let PRELUDE =
     \\hidden(G, 'focus', function () {});
     \\hidden(G, 'blur', function () {});
     \\class Navigator {
-    \\  get userAgent() { return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1'; }
-    \\  get appVersion() { return '5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1'; }
-    \\  get appName() { return 'Netscape'; }
-    \\  get appCodeName() { return 'Mozilla'; }
-    \\  get product() { return 'Gecko'; }
     \\  get productSub() { return '20030107'; }
     \\  get vendor() { return ''; }
     \\  get vendorSub() { return ''; }
-    \\  get platform() { return ''; }
-    \\  get language() { return 'en-US'; }
-    \\  get languages() { return ['en-US', 'en']; }
-    \\  get onLine() { return true; }
     \\  get cookieEnabled() { return true; }
     \\  get doNotTrack() { return null; }
-    \\  get hardwareConcurrency() { return 4; }
     \\  get maxTouchPoints() { return 0; }
     \\  get webdriver() { return false; }
     \\  get pdfViewerEnabled() { return false; }
@@ -1482,6 +1467,8 @@ pub let PRELUDE =
     \\  }
     \\  vibrate() { return false; }
     \\}
+    \\Object.defineProperties(Navigator.prototype, G.__navigatorMembers);
+    \\delete G.__navigatorMembers;
     \\hidden(G, 'Navigator', Navigator);
     \\getter(Navigator.prototype, 'userActivation', function () { return { hasBeenActive: actUntil > 0 || hasActivation(), isActive: hasActivation() }; });
     \\hidden(G, 'navigator', new Navigator());
@@ -1553,114 +1540,15 @@ pub let PRELUDE =
     \\  return new ComputedStyle(el);
     \\});
     \\
-    \\// performance: the page's clock (ms since it started), navigation
-    \\// timing (the parts a page has: DOMContentLoaded and load, set when
-    \\// they fire), marks and measures. Network timings are the start.
-    \\const timeOrigin = Date.now() - ak.now();
-    \\const navigation = {
-    \\  name: '', entryType: 'navigation', startTime: 0, duration: 0, initiatorType: 'navigation', nextHopProtocol: 'http/1.1',
-    \\  workerStart: 0, redirectStart: 0, redirectEnd: 0, fetchStart: 0, domainLookupStart: 0, domainLookupEnd: 0, connectStart: 0,
-    \\  connectEnd: 0, secureConnectionStart: 0, requestStart: 0, responseStart: 0, responseEnd: 0, transferSize: 0, encodedBodySize: 0,
-    \\  decodedBodySize: 0, serverTiming: [], unloadEventStart: 0, unloadEventEnd: 0, domInteractive: 0, domContentLoadedEventStart: 0,
-    \\  domContentLoadedEventEnd: 0, domComplete: 0, loadEventStart: 0, loadEventEnd: 0, type: 'navigate', redirectCount: 0,
-    \\  toJSON() { return Object.assign({}, this); },
-    \\};
-    \\getter(navigation, 'name', function () { return ak.url(); });
-    \\// performance.timing: the same moments in ms since the epoch; 0 for
-    \\// what did not happen (yet).
-    \\const happened = new Set(['navigationStart', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd', 'domLoading']);
-    \\const timing = {};
-    \\for (const k of ['navigationStart', 'unloadEventStart', 'unloadEventEnd', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'responseStart', 'responseEnd', 'domLoading', 'domInteractive', 'domContentLoadedEventStart', 'domContentLoadedEventEnd', 'domComplete', 'loadEventStart', 'loadEventEnd']) {
-    \\  Object.defineProperty(timing, k, { enumerable: true, get() {
-    \\    return happened.has(k) ? Math.round(timeOrigin + (navigation[k] || 0)) : 0;
-    \\  } });
+    \\const performanceTimeline = G.__performanceTimeline(ak, hidden, getter, ETP);
+    \\delete G.__performanceTimeline;
+    \\getter(Performance.prototype, 'onresourcetimingbufferfull', function () { return handlerOf(this, 'resourcetimingbufferfull'); }, function (v) { setHandler(this, 'resourcetimingbufferfull', v); });
+    \\function noteFetched(initiatorType, name, startTime, r, earlier, cors) {
+    \\  if (r.error === 'blocked by Content Security Policy') return;
+    \\  const href = new URL(name, document.baseURI).href;
+    \\  const failed = r.error !== undefined;
+    \\  performanceTimeline.noteFetch({ name: href, url: r.url || href, initiatorType, startTime, responseEnd: ak.now(), status: failed ? 0 : r.status, size: failed ? 0 : earlier + (r.size || 0), headers: failed ? '' : r.headers || '', cors, delivery: 'network' });
     \\}
-    \\hidden(timing, 'toJSON', function () { return Object.assign({}, this); });
-    \\// DOMContentLoaded and load (`end`: after their listeners).
-    \\function pageEvent(type, end) {
-    \\  const t = ak.now();
-    \\  const keys = type === 'DOMContentLoaded' ? (end ? ['domContentLoadedEventEnd'] : ['domInteractive', 'domContentLoadedEventStart']) : (end ? ['loadEventEnd', 'duration'] : ['domComplete', 'loadEventStart']);
-    \\  for (const k of keys) {
-    \\    navigation[k] = t;
-    \\    happened.add(k);
-    \\  }
-    \\}
-    \\let entries = [];
-    \\function timeOf(x) {
-    \\  if (typeof x === 'number') return x;
-    \\  if (x === undefined) return ak.now();
-    \\  const name = String(x);
-    \\  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].entryType === 'mark' && entries[i].name === name) return entries[i].startTime;
-    \\  if (name in timing) {
-    \\    if (timing[name] === 0) throw new DOMException("Failed to execute 'measure' on 'Performance': '" + name + "' is empty: either the event hasn't happened yet, or it would provide cross-origin timing information.", 'InvalidAccessError');
-    \\    return timing[name] - timeOrigin;
-    \\  }
-    \\  throw new DOMException("Failed to execute 'measure' on 'Performance': The mark '" + name + "' does not exist.", 'SyntaxError');
-    \\}
-    \\class PerformanceEntry {
-    \\  constructor(name, entryType, startTime, duration, detail) {
-    \\    this.name = name;
-    \\    this.entryType = entryType;
-    \\    this.startTime = startTime;
-    \\    this.duration = duration;
-    \\    this.detail = detail === undefined ? null : detail;
-    \\  }
-    \\  toJSON() { return Object.assign({}, this); }
-    \\}
-    \\class Performance {
-    \\  get timeOrigin() { return timeOrigin; }
-    \\  get timing() { return timing; }
-    \\  get navigation() { return { type: 0, redirectCount: 0, TYPE_NAVIGATE: 0, TYPE_RELOAD: 1, TYPE_BACK_FORWARD: 2, TYPE_RESERVED: 255 }; }
-    \\  now() { return ak.now(); }
-    \\  mark(name, opts) {
-    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'mark' on 'Performance': 1 argument required, but only 0 present.");
-    \\    const e = new PerformanceEntry(String(name), 'mark', opts && opts.startTime !== undefined ? Number(opts.startTime) : ak.now(), 0, opts && opts.detail);
-    \\    entries.push(e);
-    \\    return e;
-    \\  }
-    \\  measure(name, start, end) {
-    \\    let detail;
-    \\    let s = 0, f = ak.now();
-    \\    if (start && typeof start === 'object') {
-    \\      detail = start.detail;
-    \\      if (start.start !== undefined) s = timeOf(start.start);
-    \\      if (start.end !== undefined) f = timeOf(start.end);
-    \\      if (start.duration !== undefined) {
-    \\        if (start.start !== undefined) f = s + Number(start.duration);
-    \\        else s = f - Number(start.duration);
-    \\      }
-    \\    } else {
-    \\      if (start !== undefined) s = timeOf(start);
-    \\      if (end !== undefined) f = timeOf(end);
-    \\    }
-    \\    const e = new PerformanceEntry(String(name), 'measure', s, f - s, detail);
-    \\    entries.push(e);
-    \\    return e;
-    \\  }
-    \\  clearMarks(name) { entries = entries.filter(e => e.entryType !== 'mark' || (name !== undefined && e.name !== String(name))); }
-    \\  clearMeasures(name) { entries = entries.filter(e => e.entryType !== 'measure' || (name !== undefined && e.name !== String(name))); }
-    \\  clearResourceTimings() {}
-    \\  setResourceTimingBufferSize() {}
-    \\  getEntries() { return [navigation].concat(entries).sort((a, b) => a.startTime - b.startTime); }
-    \\  getEntriesByType(type) { return this.getEntries().filter(e => e.entryType === String(type)); }
-    \\  getEntriesByName(name, type) { return this.getEntries().filter(e => e.name === String(name) && (type === undefined || e.entryType === String(type))); }
-    \\  toJSON() { return { timeOrigin, timing: timing.toJSON(), navigation: this.navigation }; }
-    \\}
-    \\Object.setPrototypeOf(Performance.prototype, ETP);
-    \\hidden(G, 'Performance', Performance);
-    \\hidden(G, 'PerformanceEntry', PerformanceEntry);
-    \\hidden(G, 'performance', new Performance());
-    \\// PerformanceObserver: entries are not reported (but observing works).
-    \\class PerformanceObserver {
-    \\  constructor(callback) {
-    \\    if (typeof callback !== 'function') throw new TypeError("Failed to construct 'PerformanceObserver': The callback provided as parameter 1 is not a function.");
-    \\  }
-    \\  observe() {}
-    \\  disconnect() {}
-    \\  takeRecords() { return []; }
-    \\  static get supportedEntryTypes() { return ['mark', 'measure', 'navigation']; }
-    \\}
-    \\hidden(G, 'PerformanceObserver', PerformanceObserver);
     \\
     \\function messageOf(m) {
     \\  return m === undefined ? '' : String(m);
@@ -1697,33 +1585,16 @@ pub let PRELUDE =
     \\});
     \\getter(G, 'opener', function () { return ak.openerWindow(); }, function (v) { if (v === null) ak.dropOpener(); });
     \\hidden(G, 'close', function close() { ak.closeWindow(); });
-    \\function cloneData(data) {
-    \\  if (data === undefined) return undefined;
-    \\  try {
-    \\    return JSON.stringify(data);
-    \\  } catch (e) {
-    \\    throw new DOMException("Failed to execute 'postMessage' on 'Window': " + (e && e.message), 'DataCloneError');
-    \\  }
-    \\}
     \\function targetOrigin(o) {
     \\  if (o !== null && typeof o === 'object') o = o.targetOrigin;
     \\  return o === undefined ? '/' : String(o);
     \\}
-    \\// A message from another page of the tab (window.postMessage to this
-    \\// window itself is below, with MessageChannel).
-    \\ak.setMessageHandler(function hostMessage(json, origin, source) {
-    \\  let data;
-    \\  if (json !== undefined) {
-    \\    try {
-    \\      data = JSON.parse(json);
-    \\    } catch (e) {
-    \\      data = null;
-    \\    }
-    \\  }
-    \\  ak.messageEvent(data, origin, source);
-    \\});
+    \\function transferList(o, list) {
+    \\  return o !== null && typeof o === 'object' ? o.transfer : list;
+    \\}
     \\ak.messageEvent = function (data, origin, source, ports) {
-    \\  const ev = new G.MessageEvent('message', { data, origin, source, ports: ports || [] });
+    \\  const ev = new G.MessageEvent('message', { origin, source, ports: ports || [] });
+    \\  ev.data = data;
     \\  ev.isTrusted = true;
     \\  dispatch(G, ev);
     \\};
@@ -1731,8 +1602,10 @@ pub let PRELUDE =
     \\getter(WindowP, 'document', function () { return ak.winDocument(this); });
     \\getter(WindowP, 'origin', function () { return ak.winOrigin(this); });
     \\hidden(WindowP, 'postMessage', function postMessage(message, origin) {
-    \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), origin !== null && typeof origin === 'object' ? origin.transfer : arguments[2]);
-    \\  ak.postMessage(this, cloneData(message), targetOrigin(origin));
+    \\  if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Window': 1 argument required, but only 0 present.");
+    \\  const transfer = transferList(origin, arguments[2]);
+    \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), transfer);
+    \\  ak.localPost(this, message, targetOrigin(origin), transfer);
     \\});
     \\getter(WindowP, 'parent', function () { return ak.winParent(this); });
     \\getter(WindowP, 'top', function () { return ak.winTop(this); });
@@ -1758,7 +1631,6 @@ pub let PRELUDE =
     \\hidden(WindowP, 'open', function open(url, target, features) {
     \\  return ak.winOpen(this, url === undefined ? '' : String(url), target === undefined ? '_blank' : String(target), features === undefined ? '' : String(features));
     \\});
-    \\for (const k of Object.getOwnPropertyNames(G)) if (/^[A-Z]/.test(k) && typeof G[k] === 'function') hidden(WindowP, k, G[k]);
     \\ak.setWindowProto(WindowP);
     \\getter(HTMLP, 'contentWindow', function () { return /^i?frame$/.test(this.localName) ? ak.contentWindow(this) : undefined; });
     \\getter(HTMLP, 'contentDocument', function () { return /^i?frame$/.test(this.localName) ? ak.contentDocument(this) : undefined; });
@@ -1772,7 +1644,7 @@ pub let PRELUDE =
     \\}
     \\function startTimer(fn, ms, repeat, args) {
     \\  const f = callableOf(fn);
-    \\  return f === null ? 0 : ak.setTimer(f, ms, repeat, args, false);
+    \\  return f === null ? 0 : ak.setTimer(f, ms, repeat, args, false, true);
     \\}
     \\hidden(G, 'setTimeout', function (fn, ms, ...args) { return startTimer(fn, ms, false, args); });
     \\hidden(G, 'setInterval', function (fn, ms, ...args) { return startTimer(fn, ms, true, args); });
@@ -1790,8 +1662,8 @@ pub let PRELUDE =
     \\
     \\// location and history: navigation happens after the script returns,
     \\// but to a fragment of the document at once. The session history is the
-    \\// browser's (engine/history.aye); entries keep their state serialized as
-    \\// postMessage data is (JSON, or 'u' for undefined), and history.state is
+    \\// browser's (engine/history.aye); entries keep their state serialized
+    \\// (JSON, or 'u' for undefined), and history.state is
     \\// one copy of it until the entry or its state changes.
     \\const urlParts = ['protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash', 'origin'];
     \\function fragmentOf(u) {
@@ -1951,69 +1823,8 @@ pub let PRELUDE =
     \\
     \\// ---- fetch (Promise is the engine's: js/lib.aye)
     \\
-    \\// Headers: a list of (lowercase name, value) pairs; iteration combines
-    \\// the values of a name (but not of set-cookie) and sorts by name.
     \\const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-    \\function headerAppend(h, name, value, method) {
-    \\  name = String(name);
-    \\  value = String(value).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
-    \\  if (!HTTP_TOKEN.test(name)) throw new TypeError("Failed to execute '" + method + "' on 'Headers': Invalid name");
-    \\  if (/[\0\r\n]/.test(value)) throw new TypeError("Failed to execute '" + method + "' on 'Headers': Invalid value");
-    \\  h._list.push([name.toLowerCase(), value]);
-    \\}
-    \\class Headers {
-    \\  constructor(init) {
-    \\    hidden(this, '_list', []);
-    \\    if (init === undefined) return;
-    \\    if (init === null || (typeof init !== 'object' && typeof init !== 'function')) throw new TypeError("Failed to construct 'Headers': The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'.");
-    \\    if (typeof init[Symbol.iterator] === 'function') {
-    \\      for (const pair of init) {
-    \\        const p = Array.from(pair);
-    \\        if (p.length !== 2) throw new TypeError("Failed to construct 'Headers': Invalid value");
-    \\        headerAppend(this, p[0], p[1], 'append');
-    \\      }
-    \\    } else {
-    \\      for (const k of Object.keys(init)) headerAppend(this, k, init[k], 'append');
-    \\    }
-    \\  }
-    \\  append(name, value) { headerAppend(this, name, value, 'append'); }
-    \\  delete(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    this._list = this._list.filter(p => p[0] !== n);
-    \\  }
-    \\  get(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    const values = this._list.filter(p => p[0] === n).map(p => p[1]);
-    \\    return values.length === 0 ? null : values.join(', ');
-    \\  }
-    \\  has(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    return this._list.some(p => p[0] === n);
-    \\  }
-    \\  set(name, value) {
-    \\    const at = this._list.length;
-    \\    headerAppend(this, name, value, 'set');
-    \\    const p = this._list[at];
-    \\    this._list = this._list.filter((q, i) => q[0] !== p[0] || i === at);
-    \\  }
-    \\  _sorted() {
-    \\    const names = Array.from(new Set(this._list.map(p => p[0]))).sort();
-    \\    const out = [];
-    \\    for (const n of names) {
-    \\      if (n === 'set-cookie') for (const p of this._list) { if (p[0] === n) out.push([n, p[1]]); }
-    \\      else out.push([n, this.get(n)]);
-    \\    }
-    \\    return out;
-    \\  }
-    \\  forEach(fn, thisArg) {
-    \\    for (const [k, v] of this._sorted()) fn.call(thisArg, v, k, this);
-    \\  }
-    \\  entries() { return this._sorted()[Symbol.iterator](); }
-    \\  keys() { return this._sorted().map(p => p[0])[Symbol.iterator](); }
-    \\  values() { return this._sorted().map(p => p[1])[Symbol.iterator](); }
-    \\  [Symbol.iterator]() { return this.entries(); }
-    \\}
-    \\Object.defineProperty(Headers.prototype, Symbol.toStringTag, { value: 'Headers', configurable: true });
+    \\const Headers = G.Headers;
     \\
     \\// ReadableStream: a queue of chunks that a reader takes one at a time.
     \\// No backpressure (desiredSize only counts the queue); tee() for clone().
@@ -2441,7 +2252,6 @@ pub let PRELUDE =
     \\bodyMethods(Request, 'Request');
     \\Object.defineProperty(Request.prototype, Symbol.toStringTag, { value: 'Request', configurable: true });
     \\Object.defineProperty(Response.prototype, Symbol.toStringTag, { value: 'Response', configurable: true });
-    \\hidden(G, 'Headers', Headers);
     \\hidden(G, 'Response', Response);
     \\hidden(G, 'Request', Request);
     \\// The boundary of multipart/form-data bodies: the one of form
@@ -2510,7 +2320,8 @@ pub let PRELUDE =
     \\      reject(signal.reason);
     \\      return;
     \\    }
-    \\    let done = false, flow = null;
+    \\    let done = false, flow = null, received = 0;
+    \\    const began = ak.now();
     \\    const onAbort = why => {
     \\      const reason = why instanceof Error ? why : signal.reason;
     \\      if (flow !== null) { ak.clearTimer(task); return flow.error(reason); }
@@ -2536,6 +2347,7 @@ pub let PRELUDE =
     \\        const stream = new ReadableStream({ start(c) { flow = c; }, cancel() { ak.clearTimer(task); } });
     \\        settle({ status: part.status, url: part.url, type: part.type.split(';')[0].trim().toLowerCase(), headers: part.headers, stream });
     \\      }
+    \\      received += part.data.length;
     \\      if (part.data.length > 0) flow.enqueue(byteArray(part.data));
     \\    };
     \\    const task = startFetch(req.url, req.method, req.headers, req._body, req.credentials, req.mode, x => {
@@ -2543,6 +2355,7 @@ pub let PRELUDE =
     \\      if (part !== null) return arriving(part);
     \\      const r = fetchTaken(x);
     \\      signal.removeEventListener('abort', onAbort);
+    \\      noteFetched('fetch', req.url, began, r, received, req.mode !== 'no-cors');
     \\      if (flow !== null) {
     \\        if (r.error !== undefined) return flow.error(new TypeError('network error'));
     \\        const rest = r.raw !== undefined ? byteArray(r.raw) : new TextEncoder().encode(r.body);
@@ -2568,37 +2381,6 @@ pub let PRELUDE =
     \\EventTargetCtor.prototype = ETP;
     \\hidden(ETP, 'constructor', EventTargetCtor);
     \\hidden(G, 'EventTarget', EventTargetCtor);
-    \\
-    \\// atob and btoa
-    \\const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    \\hidden(G, 'btoa', function btoa(s) {
-    \\  s = String(s);
-    \\  let out = '';
-    \\  for (let i = 0; i < s.length; i += 3) {
-    \\    const a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2);
-    \\    if (a > 255 || b > 255 || c > 255) throw new DOMException("Failed to execute 'btoa' on 'Window': The string to be encoded contains characters outside of the Latin1 range.", 'InvalidCharacterError');
-    \\    const n = (a << 16) | ((b || 0) << 8) | (c || 0);
-    \\    out += B64[n >> 18] + B64[(n >> 12) & 63] + (i + 1 < s.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < s.length ? B64[n & 63] : '=');
-    \\  }
-    \\  return out;
-    \\});
-    \\hidden(G, 'atob', function atob(s) {
-    \\  s = String(s).replace(/[\t\n\f\r ]/g, '');
-    \\  if (s.length % 4 === 0) s = s.replace(/==?$/, '');
-    \\  if (s.length % 4 === 1 || /[^A-Za-z0-9+/]/.test(s)) throw new DOMException("Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.", 'InvalidCharacterError');
-    \\  let out = '';
-    \\  let bits = 0, n = 0;
-    \\  for (const ch of s) {
-    \\    n = (n << 6) | B64.indexOf(ch);
-    \\    bits += 6;
-    \\    if (bits >= 8) {
-    \\      bits -= 8;
-    \\      out += String.fromCharCode((n >> bits) & 255);
-    \\    }
-    \\  }
-    \\  return out;
-    \\});
-    \\
     \\
     \\// URLSearchParams and URL (the parsing is the browser's: ak.parseUrl)
     \\function formEncode(s) {
@@ -3047,24 +2829,8 @@ pub let PRELUDE =
     \\  return this._fonts;
     \\});
     \\
-    \\// crypto: random values from Math.random (not for secrets)
-    \\const crypto = {
-    \\  getRandomValues(a) {
-    \\    if (!ArrayBuffer.isView(a)) throw new TypeError("Failed to execute 'getRandomValues' on 'Crypto': parameter 1 is not of type 'ArrayBufferView'.");
-    \\    if (a instanceof Float32Array || a instanceof Float64Array || a instanceof DataView) throw new DOMException("Failed to execute 'getRandomValues' on 'Crypto': The provided ArrayBufferView is of type '" + a.constructor.name + "', which is not an integer array type.", 'TypeMismatchError');
-    \\    if (a.byteLength > 65536) throw new DOMException("Failed to execute 'getRandomValues' on 'Crypto': The ArrayBufferView's byte length (" + a.byteLength + ") exceeds the number of bytes of entropy available via this API (65536).", 'QuotaExceededError');
-    \\    ak.randomFill(a);
-    \\    return a;
-    \\  },
-    \\  randomUUID() {
-    \\    const h = [];
-    \\    for (let i = 0; i < 32; i++) h.push(Math.floor(Math.random() * 16));
-    \\    h[12] = 4;
-    \\    h[16] = 8 | (h[16] & 3);
-    \\    const s = h.map(x => x.toString(16)).join('');
-    \\    return s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20);
-    \\  },
-    \\};
+    \\const crypto = G.__makeCryptoRandom(a => ak.randomFill(a));
+    \\delete G.__makeCryptoRandom;
     \\const DIGESTS = { 'SHA-1': [1, 20], 'SHA-256': [256, 32], 'SHA-384': [384, 48], 'SHA-512': [512, 64] };
     \\class SubtleCrypto {
     \\  digest(algorithm, data) {
@@ -3451,8 +3217,11 @@ pub let PRELUDE =
     \\    this._sent = true;
     \\    this._got = null;
     \\    const credentials = this.withCredentials ? 'include' : 'same-origin';
+    \\    const began = ak.now();
     \\    if (!this._async) {
-    \\      this._load(this._url.startsWith('blob:') ? blobResponse(this._url, this._method) : ak.fetch(...fetchArgs(this._url, this._method, this._headers, this._body, credentials, 'cors')));
+    \\      const r = this._url.startsWith('blob:') ? blobResponse(this._url, this._method) : ak.fetch(...fetchArgs(this._url, this._method, this._headers, this._body, credentials, 'cors'));
+    \\      noteFetched('xmlhttprequest', this._url, began, r, 0, true);
+    \\      this._load(r);
     \\      return;
     \\    }
     \\    this._fire('loadstart');
@@ -3461,7 +3230,9 @@ pub let PRELUDE =
     \\      const part = typeof x === 'number' ? ak.fetchPart(x) : null;
     \\      if (part !== null) return this._part(part);
     \\      this._task = 0;
-    \\      this._load(this._whole(fetchTaken(x)));
+    \\      const r = fetchTaken(x);
+    \\      noteFetched('xmlhttprequest', this._url, began, r, this._got === null ? 0 : this._got.length, true);
+    \\      this._load(this._whole(r));
     \\    }, undefined, true);
     \\  }
     \\  _part(part) {
@@ -3761,15 +3532,17 @@ pub let PRELUDE =
     \\  get onmessage() { return this._onmessage; }
     \\  set onmessage(f) { this._onmessage = typeof f === 'function' ? f : null; }
     \\  postMessage(data) {
+    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'MessagePort': 1 argument required, but only 0 present.");
     \\    const to = this._other;
-    \\    if (this._remote && !this._closed) return ak.portSend(this, data);
+    \\    if (this._remote && !this._closed) return this._remote.send(this, data);
     \\    if (!to || this._closed) return;
-    \\    setTimeout(() => {
+    \\    ak.setTimer(() => {
     \\      if (!to._closed) to._deliver(data);
-    \\    }, 0);
+    \\    }, 0, false, [], false);
     \\  }
     \\  _deliver(data) {
-    \\    const ev = new MessageEvent('message', { data });
+    \\    const ev = new MessageEvent('message');
+    \\    ev.data = data;
     \\    if (this._onmessage) callListener(this._onmessage, this, ev, false);
     \\    this.dispatchEvent(ev);
     \\  }
@@ -3792,16 +3565,21 @@ pub let PRELUDE =
     \\    this.name = String(name);
     \\    this.onmessage = null;
     \\  }
-    \\  postMessage() {}
+    \\  postMessage(message) {
+    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'BroadcastChannel': 1 argument required, but only 0 present.");
+    \\  }
     \\  close() {}
     \\}
     \\hidden(G, 'BroadcastChannel', BroadcastChannel);
     \\hidden(G, 'postMessage', function postMessage(data, origin) {
+    \\  if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Window': 1 argument required, but only 0 present.");
     \\  const from = ak.urlPart('origin');
-    \\  setTimeout(() => {
-    \\    const ev = new MessageEvent('message', { data, origin: from, source: G });
-    \\    dispatch(G, ev);
-    \\  }, 0);
+    \\  const list = Array.from(G.__wire.transferOf(transferList(origin, arguments[2])));
+    \\  const ports = list.filter(p => p instanceof MessagePort);
+    \\  const sent = G.__wire.encode(data, list, p => ports.indexOf(p));
+    \\  const copy = G.__wire.decode(sent.json, sent.buffers.map(b => b.slice(0)), ports);
+    \\  G.__wire.detach(sent.moved);
+    \\  ak.setTimer(() => ak.messageEvent(copy, from, G, ports), 0, false, [], false);
     \\});
     \\getter(G, 'onmessage', function () { return handlerOf(G, 'message'); }, function (v) { setHandler(G, 'message', v); });
     \\
@@ -5359,7 +5137,7 @@ pub let PRELUDE =
     \\        if (w > EPS && w < wait) wait = w;
     \\      }
     \\      if (wait < Infinity) this._timer = setTimeout(() => { this._timer = 0; this._update(); }, Math.ceil(wait));
-    \\    } else if (state === 'running') this._timer = setTimeout(() => { this._timer = 0; this._update(); }, 0);
+    \\    } else if (state === 'running') this._timer = ak.setTimer(() => { this._timer = 0; this._update(); }, 0, false, [], false);
     \\    this._applyFill();
     \\    if (this._relevant() && !animationsAll.includes(this)) {
     \\      animationsAll.push(this);

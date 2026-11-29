@@ -27,7 +27,7 @@ pub fn decode(kind: u16, payload: []u8) DecodeError!Message {
         24 => Message.Agent { id: try r.readU32(), mcp: try r.readU32(), ref_base: try r.readU32(), line: try r.readBytes() }
         25 => Message.AgentReply { id: try r.readU32(), next_ref: try r.readU32(), answer: try r.readBytes() }
         26 => Message.Fetch { id: try r.readU32(), doc: try r.readU32(), nav: try r.readU32(), stream: try r.readU32(), kind: try r.readU32(), credentials: try r.readU32(), mode: try r.readU32(), method: try r.readBytes(), url: try r.readBytes(), referrer: try r.readBytes(), referrer_policy: try r.readBytes(), top: try r.readBytes(), headers: try r.readBytes(), content_type: try r.readBytes(), has_body: try r.readU32(), body: try r.readBytes() }
-        27 => Message.FetchHead { id: try r.readU32(), doc: try r.readU32(), status: try r.readU32(), tainted: try r.readU32(), mime: try r.readBytes(), charset: try r.readBytes(), url: try r.readBytes(), headers: try r.readBytes() }
+        27 => Message.FetchHead { id: try r.readU32(), doc: try r.readU32(), status: try r.readU32(), tainted: try r.readU32(), delivery: try r.readU32(), mime: try r.readBytes(), charset: try r.readBytes(), url: try r.readBytes(), headers: try r.readBytes() }
         28 => Message.FetchBody { id: try r.readU32(), chunk: try r.readBytes() }
         29 => Message.FetchEnd { id: try r.readU32() }
         30 => Message.FetchFail { id: try r.readU32(), code: try r.readU32() }
@@ -61,6 +61,8 @@ pub fn decode(kind: u16, payload: []u8) DecodeError!Message {
         54 => Message.FrameLoaded { key: try r.readU32() }
         56 => Message.LoadStopped
         55 => Message.ProxyNavigate { key: try r.readU32(), frame: try r.readU32(), page: try r.readU32(), url: try r.readBytes() }
+        57 => Message.FrameChild { frame: try r.readU32(), page: try r.readU32(), index: try r.readU32(), name: try r.readBytes() }
+        58 => Message.FrameChildReply { found: try r.readU32(), tab: try r.readU32(), count: try r.readU32() }
         70 => Message.AgentActed { what: try r.readBytes() }
         71 => Message.AgentPaused { on: try r.readU32() }
         72 => Message.AgentWindow { line: try r.readBytes() }

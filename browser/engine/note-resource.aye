@@ -1,0 +1,33 @@
+import net
+import std.mem.AllocError
+import std.text
+import url.Url
+
+// spec: https://fetch.spec.whatwg.org/#mark-resource-timing
+fn noteResource(p: *mut Page, initiator: []u8, target: *Url, start: f64, req: net.Request, res: *net.Response) AllocError!void {
+    if !text.eql(target.scheme, "http") && !text.eql(target.scheme, "https") {
+        return
+    }
+
+    var final_href = target.href
+
+    if res.url.len > 0 { final_href = res.url }
+
+    var began = start
+    var ended = pageClock(p)
+
+    if res.prefetched |early| {
+        began = clockAt(p, early.began_ns)
+        ended = clockAt(p, early.ended_ns)
+    }
+
+    var record = ResourceRecord { owned_name: try ownedCopy(p.alloc, target.href), owned_url: try ownedCopy(p.alloc, final_href), initiator: initiator, start: began, end: ended, status: res.status, body_size: res.body.len, owned_headers: try ownedCopy(p.alloc, res.headers_raw), cors: req.mode != net.Mode.NoCors, delivery: res.delivery }
+
+    p.resources.append(record) catch |e| {
+        record.deinit(p.alloc)
+
+        return e
+    }
+
+    wakeResources(p) catch |e| {}
+}

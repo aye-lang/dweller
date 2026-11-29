@@ -61,3 +61,18 @@ fn csp_directives_report_only() {
     let reported = text(&out.stderr).lines().filter(|l| l.starts_with("[error] [Report Only] Refused to ")).count();
     assert_eq!(reported, 6, "{}", text(&out.stderr));
 }
+
+/// `connect-src 'self'` lets a page open a WebSocket to its own host and
+/// port: CSP3's `'self'` matches `ws:` on an `http:` origin and `wss:` on
+/// an `https:` one.
+#[test]
+fn csp_connect_src_self_websocket() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let out = run(&["dump", "--text", "--js", &format!("{}/csp/websocket.html", srv.base)]);
+    assert!(out.status.success(), "{}\n{}", out.status, text(&out.stderr));
+    assert!(!text(&out.stderr).contains("Refused to connect"), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "open\nmessage hi\nclose\n", "{}", text(&out.stderr));
+}

@@ -63,6 +63,7 @@ struct Load {
     partition: u32 = 0
     validators: []mut u8 = []mut u8{}
     held: bool = false
+    began_ns: u64 = 0
 }
 
 // A script's request (`startRequest`). Every slice is owned.
@@ -848,9 +849,13 @@ fn keepLoad(alloc: Allocator, s: *mut Session, l: *Load, job: *mut Job, status: 
     if !text.eql(job.at.href, l.href) {
         res.url = try dup(alloc, job.at.href)
     }
-    if status == 304 && l.validators.len > 0 && refreshEntry(&mut s.cache, l.key, res.headers_raw) { return }
+    if status == 304 && l.validators.len > 0 && refreshEntry(&mut s.cache, l.key, res.headers_raw) {
+        markPrefetched(&mut s.cache, l.key, l.began_ns, Delivery.Revalidated)
+        return
+    }
     let lasting = status >= 200 && status < 300 && !job.sink.no_store
     try s.cache.keep(l.key, &res, !lasting)
+    markPrefetched(&mut s.cache, l.key, l.began_ns, Delivery.Network)
 }
 
 fn freeLoad(ld: *mut Loader, l: *mut Load) {

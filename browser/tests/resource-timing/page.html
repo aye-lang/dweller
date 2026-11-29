@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<title>Resource Timing entries and PerformanceObserver delivery</title>
+<script>
+const early = new Set();
+let earlyList = '';
+new PerformanceObserver((list, observer) => {
+  earlyList = Object.prototype.toString.call(list) + ' ' + (observer instanceof PerformanceObserver);
+  for (const e of list.getEntries()) early.add(e.entryType);
+}).observe({ entryTypes: ['resource', 'navigation', 'mark', 'measure'] });
+</script>
+<link rel="stylesheet" href="style.css">
+<script src="script.js"></script>
+<pre id="out"></pre>
+<img src="/paint/img/badge.png">
+<script>
+const other = 'http://localhost:' + location.port;
+for (const src of [other + '/paint/img/icon.gif', other + '/tao/paint/img/badge.png']) {
+  const img = document.createElement('img');
+  img.src = src;
+  document.body.append(img);
+}
+
+const lines = [];
+function log(line) {
+  lines.push(line);
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const nextTask = () => new Promise(done => setTimeout(done, 0));
+const path = e => {
+  const u = new URL(e.name);
+  return (u.host === location.host ? '' : 'other') + u.pathname + u.search;
+};
+const caught = f => {
+  try {
+    f();
+    return 'ok';
+  } catch (e) {
+    return e.name;
+  }
+};
+function xhr(url) {
+  return new Promise(done => {
+    const x = new XMLHttpRequest();
+    x.open('GET', url);
+    x.onload = done;
+    x.send();
+  });
+}
+
+async function checkEntries() {
+  await fetch('data.txt').then(r => r.text());
+  await xhr('data.txt?xhr');
+  performance.mark('after');
+  performance.measure('span', 'after');
+  await nextTask();
+  await nextTask();
+
+  const res = performance.getEntriesByType('resource');
+  const counts = {};
+  for (const e of res) counts[e.initiatorType] = (counts[e.initiatorType] || 0) + 1;
+  log('counts: ' + Object.keys(counts).sort().map(k => k + '=' + counts[k]).join(' '));
+  log('names: ' + res.map(e => e.initiatorType + ' ' + path(e)).sort().join(', '));
+  log('ordered: ' + performance.getEntries().every((e, i, a) => i === 0 || a[i - 1].startTime <= e.startTime));
+  log('times: ' + res.every(e => e.duration >= 0 && e.responseEnd >= e.startTime && e.fetchStart === e.startTime && e.duration === e.responseEnd - e.startTime));
+  const by = p => res.find(e => path(e) === p);
+  const sizes = e => [e.transferSize > 0, e.encodedBodySize, e.decodedBodySize, e.responseStatus].join(' ');
+  log('fetch: ' + sizes(by('/resource-timing/data.txt')));
+  log('xhr: ' + sizes(by('/resource-timing/data.txt?xhr')));
+  log('same-origin image: ' + sizes(by('/paint/img/badge.png')));
+  log('cross-origin image: ' + sizes(by('other/paint/img/icon.gif')) + ' ' + (by('other/paint/img/icon.gif').responseEnd >= by('other/paint/img/icon.gif').startTime));
+  log('cross-origin image with TAO: ' + sizes(by('other/tao/paint/img/badge.png')));
+  log('by name: ' + performance.getEntriesByName(by('/resource-timing/data.txt').name).length);
+  const tag = x => Object.prototype.toString.call(x);
+  const nav = performance.getEntriesByType('navigation')[0];
+  log('classes: ' + [res[0], nav, performance.getEntriesByName('after')[0], performance.getEntriesByName('span')[0]].map(tag).join(' '));
+  log('instanceof: ' + (res[0] instanceof PerformanceResourceTiming) + ' ' + (res[0] instanceof PerformanceEntry) + ' ' + (nav instanceof PerformanceResourceTiming));
+  log('list: ' + earlyList);
+  log('toJSON: ' + Object.keys(res[0].toJSON()).slice(0, 5).join(','));
+  log('early observer: ' + Array.from(early).sort().join(','));
+}
+
+async function checkObservers() {
+  let buffered = null;
+  new PerformanceObserver((list, o, options) => {
+    buffered = list.getEntries().length === performance.getEntriesByType('resource').length && options.droppedEntriesCount === 0;
+  }).observe({ type: 'resource', buffered: true });
+  let laterMarks = 0;
+  const taking = new PerformanceObserver(list => { laterMarks += list.getEntries().length; });
+  taking.observe({ type: 'mark' });
+  let afterDisconnect = 0;
+  const gone = new PerformanceObserver(() => { afterDisconnect++; });
+  gone.observe({ entryTypes: ['mark'] });
+  gone.disconnect();
+  performance.mark('taken');
+  log('takeRecords: ' + taking.takeRecords().map(e => e.name).join(',') + ' ' + taking.takeRecords().length);
+  await nextTask();
+  log('buffered: ' + buffered + ', after takeRecords: ' + laterMarks + ', after disconnect: ' + afterDisconnect);
+
+  const po = new PerformanceObserver(() => {});
+  log('observe(): ' + caught(() => po.observe()));
+  log('both: ' + caught(() => po.observe({ entryTypes: ['mark'], type: 'mark' })));
+  log('entryTypes and buffered: ' + caught(() => po.observe({ entryTypes: ['mark'], buffered: true })));
+  log('unknown types: ' + caught(() => new PerformanceObserver(() => {}).observe({ entryTypes: ['bogus'] })) + ' ' + caught(() => new PerformanceObserver(() => {}).observe({ type: 'bogus' })));
+  po.observe({ type: 'mark' });
+  log('mixed: ' + caught(() => po.observe({ entryTypes: ['mark'] })));
+  const supported = PerformanceObserver.supportedEntryTypes;
+  log('supported: ' + supported.join(',') + ' ' + Object.isFrozen(supported) + ' ' + (supported === PerformanceObserver.supportedEntryTypes));
+  log('constructors: ' + caught(() => new PerformanceEntry()) + ' ' + caught(() => new PerformanceResourceTiming()) + ' ' + new PerformanceMark('m').entryType);
+}
+
+async function checkBufferFull() {
+  performance.clearResourceTimings();
+  log('cleared: ' + performance.getEntriesByType('resource').length);
+  performance.setResourceTimingBufferSize(2);
+  let full = 0;
+  performance.onresourcetimingbufferfull = e => { full += e.type === 'resourcetimingbufferfull' ? 1 : 0; };
+  for (const n of [1, 2, 3]) await fetch('data.txt?' + n).then(r => r.text());
+  await nextTask();
+  log('buffer full: ' + full + ' ' + performance.getEntriesByType('resource').map(path).join(','));
+}
+
+addEventListener('load', async () => {
+  await checkEntries();
+  await checkObservers();
+  await checkBufferFull();
+});
+</script>

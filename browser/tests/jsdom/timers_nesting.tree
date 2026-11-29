@@ -1,0 +1,16 @@
+#document
+  <!DOCTYPE html>
+  <html>
+    <head>
+      <title>
+        "Timer nesting"
+      "\n"
+    <body>
+      <pre id="out">
+        "timeout -5: free free free free free clamped clamped clamped\ninterval 0: free free free free free clamped clamped clamped clamped clamped\ntimeout 10: kept kept kept kept kept\ntimeout 0: free free free free free clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped clamped\nframe port round trip: free\nafter message: free free free\nafter port message: free free free\n"
+      "\n"
+      <iframe srcdoc="<script>onmessage = e => e.ports[0].postMessage('back');</script>">
+      "\n"
+      <script>
+        "\nfunction log(s) { document.getElementById('out').textContent += s + '\\n'; }\nfunction gaps(times) { return times.slice(1).map((t, i) => t - times[i] >= 4 ? 'clamped' : 'free').join(' '); }\n\nfunction chain(ms, steps, done) {\n  const times = [performance.now()];\n  function step() {\n    times.push(performance.now());\n    if (times.length <= steps) setTimeout(step, ms);\n    else done(times);\n  }\n  setTimeout(step, ms);\n}\n\nfunction interval(runs, done) {\n  const times = [performance.now()];\n  const id = setInterval(() => {\n    times.push(performance.now());\n    if (times.length > runs) {\n      clearInterval(id);\n      done(times);\n    }\n  }, 0);\n}\n\nfunction fromMessage(done) {\n  window.addEventListener('message', () => chain(0, 3, done), { once: true });\n  window.postMessage('go', '*');\n}\n\nfunction fromPort(done) {\n  const ch = new MessageChannel();\n  ch.port1.onmessage = () => chain(0, 3, done);\n  ch.port2.postMessage('go');\n}\n\nfunction fromFramePort(done) {\n  const ch = new MessageChannel();\n  const sent = performance.now();\n  ch.port1.onmessage = () => done(performance.now() - sent >= 4 ? 'clamped' : 'free');\n  frames[0].postMessage('go', '*', [ch.port2]);\n}\n\nchain(0, 20, times => {\n  log('timeout 0: ' + gaps(times));\n  fromMessage(after => log('after message: ' + gaps(after)));\n  fromPort(after => log('after port message: ' + gaps(after)));\n  fromFramePort(gap => log('frame port round trip: ' + gap));\n});\nchain(10, 5, times => log('timeout 10: ' + times.slice(1).map((t, i) => t - times[i] >= 10 ? 'kept' : 'short').join(' ')));\nchain(-5, 8, times => log('timeout -5: ' + gaps(times)));\ninterval(10, times => log('interval 0: ' + gaps(times)));\n"
+      "\n"

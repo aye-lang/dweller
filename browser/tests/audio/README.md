@@ -10,6 +10,10 @@
 - `times.html`, `times.txt`: Q1.12 (`webaudio_source_times`). The expected
   lines are the values WPT's `audiobuffersource-basic.html` and
   `audiobuffersource-playbackrate-negative.html` assert.
+- `oscillator.html`, `oscillator.txt`: `webaudio_oscillator`. The values are
+  Dweller's own: its oscillator is not band-limited (a square is exactly ±1),
+  and the compressed sine's peak and zero crossings are what its
+  DynamicsCompressorNode computes.
 
 To make them again, open the page in Chrome and take the text of `#out`:
 

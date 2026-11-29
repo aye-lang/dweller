@@ -1,8 +1,10 @@
 (function (G, h, wire) {
-  const MESSAGE = 0, ERROR = 1, CONSOLE = 2, FETCH = 3, FETCH_SAME_ORIGIN = 4, FRAME = 5, FETCH_MODULE = 6, EVENT_SOURCE = 7, WEB_SOCKET = 8, FETCH_CONNECT = 9, READY = 10;
+  const MESSAGE = 0, ERROR = 1, CONSOLE = 2, FETCH = 3, FETCH_SAME_ORIGIN = 4, FRAME = 5, FETCH_MODULE = 6, EVENT_SOURCE = 7, WEB_SOCKET = 8, FETCH_CONNECT = 9, READY = 10, FETCH_REQUEST = 11;
   const hidden = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, configurable: true });
   const blobs = URL._blobStore;
   const workers = new Map();
+  const links = G.__makeWorkerPortLinkPage(h, wire, id => workers.has(id));
+  delete G.__makeWorkerPortLinkPage;
   function fire(target, name, ev) {
     target.dispatchEvent(ev);
     return ev;
@@ -31,11 +33,13 @@
         return;
       }
       hidden(this, '_id', h.start(href, module, source));
+      hidden(this, '_href', href);
       workers.set(this._id, this);
     }
     postMessage(value, transfer) {
+      if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Worker': 1 argument required, but only 0 present.");
       if (!workers.has(this._id)) return;
-      h.post(this._id, wire.send({ stage: b => h.stage(this._id, b) }, value, wire.transferOf(transfer)));
+      links.post(this._id, value, transfer);
     }
     terminate() {
       if (!workers.delete(this._id)) return;
@@ -130,6 +134,7 @@
       let entry = sharedEntries.get(key);
       if (!entry || !workers.has(entry.id)) {
         entry = new SharedEntry(h.start(href, module, source, name), credentials);
+        hidden(entry, '_href', href);
         sharedEntries.set(key, entry);
         workers.set(entry.id, entry);
       }
@@ -189,6 +194,10 @@
       }
       return;
     }
+    if (kind === FETCH_REQUEST) {
+      G.__workerFetch(json, line => workers.has(id) && h.post(id, line));
+      return;
+    }
     if (kind === EVENT_SOURCE) {
       G.__workerEventSource(w, json, line => h.post(id, line));
       return;
@@ -216,17 +225,17 @@
     }
     if (kind === ERROR) {
       const ev = fire(w, 'error', new ErrorEvent('error', { message: json, cancelable: true }));
-      if (!ev.defaultPrevented) console.error(json);
+      if (!ev.defaultPrevented) console.error(json + ' (in worker: ' + w._href + ')');
       return;
     }
     if (w._shared) return w._deliver(json, n);
-    let data;
+    let got;
     try {
-      data = wire.receive({ size: i => h.size(id, i), fill: (i, b) => h.fill(id, i, b) }, json, n);
+      got = links.receive(id, json, n);
     } catch (e) {
       fire(w, 'messageerror', new MessageEvent('messageerror', { data: null }));
       return;
     }
-    fire(w, 'message', new MessageEvent('message', { data }));
+    if (got) fire(w, 'message', new MessageEvent('message', { data: got.data, ports: got.ports }));
   });
 })(globalThis, globalThis.__workerHost, globalThis.__wire);

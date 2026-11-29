@@ -6,11 +6,15 @@ import std.text
 fn reportHistory(r: *mut TabRenderer, p: *mut engine.Page) !void {
     let h = p.sessionHistory()
     let state = h.now().state
+    let traversed = r.traversed
     var at = r.at
+
+    r.traversed = false
 
     if r.mirrored { at = h.current as u32 }
 
     if text.eql(p.url.href, r.href.bytes()) && at == r.at && sameState(r, state) { return }
+    if !traversed { try reportPushed(r, h, at) }
 
     r.href.clear()
     try r.href.append(p.url.href)

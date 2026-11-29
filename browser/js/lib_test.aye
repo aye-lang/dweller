@@ -1,0 +1,24 @@
+let INTL_WITHOUT_NEW =
+    \\var o = { month: 'long' }, d = Date.UTC(2020, 0, 15);
+    \\var pluralThrows = false;
+    \\try { Intl.PluralRules('en'); } catch (e) { pluralThrows = e instanceof TypeError; }
+    \\[
+    \\  Intl.NumberFormat('en', { style: 'percent' }).format(0.25),
+    \\  Intl.Collator('en', { sensitivity: 'base' }).compare('a', 'B'),
+    \\  Intl.DateTimeFormat('en', o).format(d) === new Intl.DateTimeFormat('en', o).format(d),
+    \\  Intl.NumberFormat() instanceof Intl.NumberFormat,
+    \\  Intl.DateTimeFormat() instanceof Intl.DateTimeFormat,
+    \\  Intl.Collator() instanceof Intl.Collator,
+    \\  Intl.NumberFormat.name + Intl.NumberFormat.length,
+    \\  pluralThrows,
+    \\].join()
+
+test "Intl.NumberFormat, DateTimeFormat and Collator construct without new" {
+    var it = try Interp.create(@testAllocator())
+    defer it.deinit()
+    try installBuiltins(&mut it)
+
+    let v = try it.evalScript(INTL_WITHOUT_NEW)
+
+    @expectEqual("25%,-1,true,true,true,true,NumberFormat2,true", it.heap.bytes(strOf(v)))
+}

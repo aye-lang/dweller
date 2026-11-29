@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<title>History then navigate</title>
+<body style="margin: 0">
+<button id="replace" style="display: block; width: 300px; height: 40px; margin: 0">replaceState, location.href</button>
+<button id="push" style="display: block; width: 300px; height: 40px; margin: 0">pushState, location.href</button>
+<button id="several" style="display: block; width: 300px; height: 40px; margin: 0">pushState twice, replaceState, location.replace</button>
+<button id="after" style="display: block; width: 300px; height: 40px; margin: 0">location.href, replaceState</button>
+<button id="reload" style="display: block; width: 300px; height: 40px; margin: 0">replaceState, reload</button>
+<button id="submit" style="display: block; width: 300px; height: 40px; margin: 0">replaceState, form.submit</button>
+<button id="link" style="display: block; width: 300px; height: 40px; margin: 0">replaceState, link click</button>
+<form action="history-then-navigate.html"><input type="hidden" name="q" value="sent"></form>
+<a id="to" href="history-then-navigate.html?linked"></a>
+<script>
+const page = location.pathname;
+replace.onclick = () => { history.replaceState(null, '', '?replaced'); location.href = page + '?to'; };
+push.onclick = () => { history.pushState(null, '', '?pushed'); location.href = page + '?to'; };
+several.onclick = () => {
+  history.pushState(null, '', '?a');
+  history.pushState(null, '', '?b');
+  history.replaceState(null, '', '?c');
+  location.replace(page + '?to');
+};
+after.onclick = () => { location.href = page + '?to'; history.replaceState(null, '', '?replaced'); };
+reload.onclick = () => { history.replaceState(null, '', '?replaced'); location.reload(); };
+submit.onclick = () => { history.replaceState(null, '', '?replaced'); document.forms[0].submit(); };
+link.onclick = () => { history.replaceState(null, '', '?replaced'); to.click(); };
+</script>

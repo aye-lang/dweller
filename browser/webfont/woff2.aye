@@ -2,7 +2,7 @@
 // table data is one Brotli stream; the `glyf` and `loca` tables may be
 // transformed (5.1: the glyphs split into streams of contour counts,
 // point counts, flags, triplet-encoded coordinates, composites,
-// bounding boxes and instructions; `loca` rebuilt from the glyphs) and
+// bounding boxes and instructions; `loca` rebuilt long from the glyphs) and
 // `hmtx` too (5.4: left side bearings dropped where they equal the
 // glyph's xMin). The result is a TrueType/OpenType file with its tables
 // sorted by tag. Collections (`ttcf` flavor) are not read. Checksums are
@@ -218,6 +218,7 @@ fn decodeWoff2(alloc: Allocator, data: []u8) AllocError!?[]mut u8 {
             hhea_i = k
         }
     }
+    var long_loca = false
     var xmins = List(i32).init(alloc)
     defer xmins.deinit()
     if glyf_i |gi| {
@@ -233,6 +234,7 @@ fn decodeWoff2(alloc: Allocator, data: []u8) AllocError!?[]mut u8 {
             }
             tables.items()[gi].out = try copyOf(alloc, glyf.items())
             tables.items()[li].out = try copyOf(alloc, loca.items())
+            long_loca = true
         }
     }
     if hmtx_i |hi| {
@@ -301,6 +303,9 @@ fn decodeWoff2(alloc: Allocator, data: []u8) AllocError!?[]mut u8 {
             // checkSumAdjustment: unknown, 0.
             put32(out, at + 8, 0)
         }
+        if t.tag == TAG_HEAD && len >= 52 && long_loca {
+            put16(out, at + 50, 1)
+        }
         at += (len + 3) & ~(3 as usize)
     }
     return out
@@ -328,7 +333,7 @@ fn rebuildGlyf(alloc: Allocator, t: []u8, glyf: *mut List(u8), loca: *mut List(u
     h.u16v()
     let options = h.u16v()
     let glyphs = h.u16v() as usize
-    let long_loca = h.u16v() != 0
+    h.u16v()
     var sizes = [7]usize{0, ..}
     for k in 0..7 {
         sizes[k] = h.u32v() as usize
@@ -372,11 +377,7 @@ fn rebuildGlyf(alloc: Allocator, t: []u8, glyf: *mut List(u8), loca: *mut List(u
     defer ends.deinit()
     for g in 0..glyphs {
         let offset = glyf.len()
-        if long_loca {
-            try add32(loca, offset as u32)
-        } else {
-            try add16(loca, (offset / 2) as u32)
-        }
+        try add32(loca, offset as u32)
         let n = ncont.i16v()
         let has_box = (bitmap.len > g / 8) && ((bitmap[g / 8] >> (7 - (g % 8) as u8)) & 1) == 1
         if n == 0 {
@@ -517,11 +518,7 @@ fn rebuildGlyf(alloc: Allocator, t: []u8, glyf: *mut List(u8), loca: *mut List(u
             return false
         }
     }
-    if long_loca {
-        try add32(loca, glyf.len() as u32)
-    } else {
-        try add16(loca, (glyf.len() / 2) as u32)
-    }
+    try add32(loca, glyf.len() as u32)
     return !ncont.bad
 }
 

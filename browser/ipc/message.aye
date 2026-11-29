@@ -27,7 +27,7 @@ pub enum Message {
     Agent { id: u32, mcp: u32, ref_base: u32, line: []u8 }
     AgentReply { id: u32, next_ref: u32, answer: []u8 }
     Fetch { id: u32, doc: u32, nav: u32, stream: u32, kind: u32, credentials: u32, mode: u32, method: []u8, url: []u8, referrer: []u8, referrer_policy: []u8, top: []u8, headers: []u8, content_type: []u8, has_body: u32, body: []u8 }
-    FetchHead { id: u32, doc: u32, status: u32, tainted: u32, mime: []u8, charset: []u8, url: []u8, headers: []u8 }
+    FetchHead { id: u32, doc: u32, status: u32, tainted: u32, delivery: u32, mime: []u8, charset: []u8, url: []u8, headers: []u8 }
     FetchBody { id: u32, chunk: []u8 }
     FetchEnd { id: u32 }
     FetchFail { id: u32, code: u32 }
@@ -60,6 +60,8 @@ pub enum Message {
     FrameOwner { parent_frame: u32, parent_page: u32, top_frame: u32, sandbox: u32, name: []u8, scheme: u32 }
     FrameLoaded { key: u32 }
     ProxyNavigate { key: u32, frame: u32, page: u32, url: []u8 }
+    FrameChild { frame: u32, page: u32, index: u32, name: []u8 }
+    FrameChildReply { found: u32, tab: u32, count: u32 }
     LoadStopped
     AgentActed { what: []u8 }
     AgentPaused { on: u32 }
@@ -186,6 +188,8 @@ pub enum Message {
             .FrameLoaded { .. } => 54
             .ProxyNavigate { .. } => 55
             .LoadStopped => 56
+            .FrameChild { .. } => 57
+            .FrameChildReply { .. } => 58
             .AgentActed { .. } => 70
             .AgentPaused { .. } => 71
             .AgentWindow { .. } => 72

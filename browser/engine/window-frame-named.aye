@@ -1,0 +1,23 @@
+import js
+import js.JsError
+import js.Value
+import std.text
+
+// https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set
+fn windowFrameNamed(s: *mut Script, o: u32, key: u32) JsError!Value {
+    let it = &mut s.it
+    let name = it.heap.atoms.name(key)
+
+    if name.len == 0 || it.hasProperty(o, key) { return Value.Empty }
+
+    let page = winPage(it, js.objVal(o)) orelse return Value.Empty
+    let count = frameElements(page, null).count
+
+    for i in 0..count {
+        let el = frameElements(page, i).el orelse return Value.Empty
+
+        if text.eql(page.doc.attr(el, "name") orelse "", name) { return frameWindowOf(s, page, i) }
+    }
+
+    return Value.Empty
+}

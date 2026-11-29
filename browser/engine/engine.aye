@@ -94,6 +94,7 @@ pub struct Page {
     frames: List(Frame)
     box_scrolls: IntMap(u32, layout.BoxScroll)
     violations: List(QueuedViolation)
+    resources: List(ResourceRecord)
     reported_requests: IntMap(u32, bool)
     // Live frame-element lookups, invalidated by Document.tree_version.
     frame_elements: FrameElementIndex
@@ -190,6 +191,8 @@ pub struct Page {
         self.frames.deinit()
         self.box_scrolls.deinit()
         dropViolations(self)
+        dropResources(self)
+        self.resources.deinit()
         self.reported_requests.deinit()
         dropFrameLoads(self)
         self.frame_loads.deinit()
@@ -801,6 +804,7 @@ fn newPage(alloc: Allocator, located: Url, status: i64, failure: []u8, doc: Docu
         frames: List(Frame).init(alloc),
         box_scrolls: IntMap(u32, layout.BoxScroll).init(alloc),
         violations: List(QueuedViolation).init(alloc),
+        resources: List(ResourceRecord).init(alloc),
         reported_requests: IntMap(u32, bool).init(alloc),
         frame_loads: List(FrameLoad).init(alloc),
         frame_elements: FrameElementIndex.init(alloc),

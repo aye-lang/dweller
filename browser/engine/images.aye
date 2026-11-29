@@ -254,6 +254,10 @@ pub struct ImageCache {
 
     /// The bitmap of `href`, fetched and decoded the first time.
     fn bitmapOf(self: *mut Self, href: []u8, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy) AllocError!?*mut image.Bitmap {
+        return self.bitmapFor(href, crossorigin, policy, "img")
+    }
+
+    fn bitmapFor(self: *mut Self, href: []u8, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy, initiator: []u8) AllocError!?*mut image.Bitmap {
         var wanted = self.imageRequest(crossorigin)
         wanted.referrer_policy = policy
         if findImageEntry(self, href, wanted.mode, wanted.credentials) |i| {
@@ -267,7 +271,7 @@ pub struct ImageCache {
         var pic: ?*mut svg.Picture = null
         var tainted = true
         var kept: []mut u8 = []mut u8{}
-        let decoded = fetchImage(self.alloc, href, wanted, &mut pic, &mut tainted, self.decode_later, &mut kept)
+        let decoded = fetchImage(self.alloc, href, wanted, &mut pic, &mut tainted, self.decode_later, &mut kept, self.page, initiator)
         if decoded |d| {
             bmp = self.alloc.create(d) catch |e| {
                 var lost = d
@@ -327,7 +331,7 @@ fn dropPicture(alloc: Allocator, pic: ?*mut svg.Picture) {
 
 // Fetches and decodes `href`; null when either fails. An SVG image
 // goes to `pic`, its bitmap is only its natural size.
-fn fetchImage(alloc: Allocator, href: []u8, req: net.Request, pic: *mut ?*mut svg.Picture, tainted: *mut bool, later: bool, kept: *mut []mut u8) ?image.Bitmap {
+fn fetchImage(alloc: Allocator, href: []u8, req: net.Request, pic: *mut ?*mut svg.Picture, tainted: *mut bool, later: bool, kept: *mut []mut u8, page: ?*mut Page, initiator: []u8) ?image.Bitmap {
     let target = url.parse(alloc, href) catch |e| {
         return null
     }
@@ -336,7 +340,7 @@ fn fetchImage(alloc: Allocator, href: []u8, req: net.Request, pic: *mut ?*mut sv
     if net.loadFailed(target.withoutFragment()) {
         return null
     }
-    let res = net.request(alloc, &target, req) catch |e| {
+    let res = timedRequest(page, initiator, alloc, &target, req) catch |e| {
         return null
     }
     defer res.deinit(alloc)
@@ -602,7 +606,7 @@ fn fillImagesWith(cache: *mut ImageCache, doc: *Document, address: *Url, styles:
         if !cache.known(target.withoutFragment()) && net.loadHeld(target.withoutFragment()) {
             continue
         }
-        if try cache.bitmapOf(target.withoutFragment(), null, null) |bmp| {
+        if try cache.bitmapFor(target.withoutFragment(), null, null, "css") |bmp| {
             let owned = try cache.alloc.alloc(0 as u8, key.len)
             std.mem.copy(owned, key)
             cache.keys.append(owned) catch |e| {

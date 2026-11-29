@@ -5,8 +5,12 @@ import std.mem.AllocError
 fn rendererSentNavigation(slot: *mut TabSlot, tp: *mut TabProcess, got: ipc.Got) AllocError![]u8 {
     match got.message {
         .SameDocument { url, index, nulls, state } => {
-            if got.frame != slot.id || tp.loading || !commitMatches(tp.url.alloc, tp.committed.bytes(), url) { return "bad url" }
-            if nulls > 1 || !(try sameDocumentEntry(slot, tp, url, index, nulls, state)) { return "bad same_document" }
+            let stale = sameDocumentStale(tp, index)
+
+            if got.frame != slot.id || !(try sameDocumentUrl(tp, url, stale)) { return "bad url" }
+            if nulls > 1 { return "bad same_document" }
+            if stale { return "" }
+            if !(try sameDocumentEntry(slot, tp, url, index, nulls, state)) { return "bad same_document" }
 
             try showCommitted(tp, tp.title.bytes(), url)
         }

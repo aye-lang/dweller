@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- tests/browser/js.rs named_frame_lookup: frames[name] from a sibling frame. -->
+<title>Named frames</title>
+<pre id="out"></pre>
+<iframe name="a-x" srcdoc="<script>
+onmessage = e => parent.document.getElementById('out').textContent += 'a-x got ' + e.data + ' from c-x: ' + (e.source === parent.frames['c-x']) + '\n';
+</script>"></iframe>
+<iframe name="c-x" srcdoc="<script>
+const say = line => parent.document.getElementById('out').textContent += line + '\n';
+say('typeof parent.frames[nope]: ' + typeof parent.frames['nope']);
+say('parent.frames[a-x] === parent.frames[0]: ' + (parent.frames['a-x'] === parent.frames[0]));
+say('parent[a-x] === parent.frames[0]: ' + (parent['a-x'] === parent.frames[0]));
+say('top.frames[a-x] === parent.frames[0]: ' + (top.frames['a-x'] === parent.frames[0]));
+say('parent.location is the frame named location: ' + (parent.location === parent.frames[2]) + ', href: ' + typeof parent.location.href);
+say('parent.length: ' + parent.length);
+parent.document.querySelector('iframe').setAttribute('name', 'renamed');
+say('renamed later: ' + (parent.frames['renamed'] === parent.frames[0]) + ', old name: ' + typeof parent.frames['a-x']);
+parent.document.querySelector('iframe').setAttribute('name', 'a-x');
+parent.frames['a-x'].postMessage('hi', '*');
+</script>"></iframe>
+<iframe name="location" srcdoc="x"></iframe>

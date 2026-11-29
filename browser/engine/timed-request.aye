@@ -1,0 +1,22 @@
+import net
+import std.mem.Allocator
+import url.Url
+
+fn timedRequest(page: ?*mut Page, initiator: []u8, alloc: Allocator, target: *Url, req: net.Request) net.FetchError!net.Response {
+    let p = page orelse return net.request(alloc, target, req)
+    let start = pageClock(p)
+
+    let res = net.request(alloc, target, req) catch |e| {
+        if e != net.FetchError.OutOfMemory {
+            var failed = net.Response { mime: []mut u8{}, charset: []mut u8{}, body: []mut u8{}, status: 0, url: []mut u8{}, headers_raw: []mut u8{} }
+
+            noteResource(p, initiator, target, start, req, &failed) catch |noted| {}
+        }
+
+        return e
+    }
+
+    noteResource(p, initiator, target, start, req, &res) catch |e| {}
+
+    return res
+}

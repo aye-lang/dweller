@@ -9,8 +9,13 @@ fn reportSubframes(r: *mut TabRenderer, list: *paint.DisplayList, p: *mut engine
     defer out.deinit()
     let ox = -pageview.snappedScroll(r.scroll_x, r.scale) * r.scale
     let oy = -pageview.snappedScroll(r.scroll_y, r.scale) * r.scale
+    var said: usize = 0
 
-    try putRemoteFrames(r, &mut out, list, p, [2]f64{ox, oy})
+    if (try putRemoteFrames(r, &mut out, list, p, [2]f64{ox, oy}, &mut said)) && !r.frames_warned {
+        r.frames_warned = true
+        try engine.warnConsole(p, "Cross-site frames past the browser's limit are left blank")
+    }
+
     try engine.settleBoxlessFrames(p)
 
     if evilTest("subframes") { try ipc.putSubframe(&mut out, ipc.Subframe { key: 1, x: 0.0, y: 0.0, width: 1, height: 1, clip: [4]u32{0, 0, 0, 0}, url: r.href.bytes() }) }

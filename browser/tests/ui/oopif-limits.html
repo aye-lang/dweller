@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<title>Parent</title>
+<body style="margin: 0">
+<script>
+const host = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+const child = 'http://' + host + ':' + location.port + '/ui/oopif-limits-child.html';
+const asked = new URLSearchParams(location.search);
+const frame = (search, css, name) => {
+  const f = document.createElement('iframe');
+  f.name = name;
+  f.src = child + search;
+  f.style.cssText = 'display: block; border: 0; ' + css;
+  document.body.appendChild(f);
+};
+if (asked.has('name')) frame('?name', 'width: 200px; height: 100px', '1-0-45;' + 'x'.repeat(Number(asked.get('name'))));
+if (asked.has('tall')) frame('?tall', 'width: 300px; height: 17000px', '');
+for (let k = 1; k <= Number(asked.get('many') || 0); k++) frame('?' + k, 'display: inline-block; width: 20px; height: 20px', '');
+</script>

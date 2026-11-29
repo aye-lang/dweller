@@ -6,30 +6,34 @@
   let nextTimer = 1;
   const relayedSource = G.__wEventSource;
   const relayedSocket = G.__wWebSocket;
-  const relayed = line => relayedSource(line) || relayedSocket(line);
+  const relayedFetch = G.__wFetch;
+  const relayed = line => relayedSource(line) || relayedSocket(line) || relayedFetch(line);
   delete G.__wEventSource;
   delete G.__wWebSocket;
+  delete G.__wFetch;
   function describe(e) {
     return e instanceof Error ? e.name + ': ' + e.message : String(e);
   }
+  let reporting = false;
   function report(e) {
-    h.post(ERROR, 'Uncaught ' + describe(e));
+    const message = 'Uncaught ' + describe(e);
+    if (reporting) return h.post(ERROR, message);
+    reporting = true;
+    const go = fire(new ErrorEvent('error', { message, error: e, cancelable: true }));
+    reporting = false;
+    if (go) h.post(ERROR, message);
   }
-  function dispatch(ev) {
+  function handlers(ev) {
     const on = G['on' + ev.type];
-    try {
-      if (typeof on === 'function') on.call(G, ev);
-    } catch (e) {
-      report(e);
-    }
-    for (const f of (listeners.get(ev.type) || []).slice()) {
-      try {
-        typeof f === 'function' ? f.call(G, ev) : f.handleEvent(ev);
-      } catch (e) {
-        report(e);
-      }
-    }
+    const listed = listeners.get(ev.type) || [];
+    if (typeof on !== 'function') return listed.slice();
+    if (ev.type !== 'error' || !(ev instanceof ErrorEvent)) return [on, ...listed];
+    return [e => { if (on.call(G, e.message, e.filename, e.lineno, e.colno, e.error) === true) e.preventDefault(); }, ...listed];
   }
+  const fire = ev => events.dispatch(G, ev, handlers(ev), true);
+  const events = G.__makeWorkerEvents(h, report);
+  const { MessageEvent, ErrorEvent } = events;
+  delete G.__makeWorkerEvents;
   function bytes(s) {
     const u = new Uint8Array(s.length);
     h.latin1Into(u, s);
@@ -68,6 +72,20 @@
   def('WorkerGlobalScope', WorkerGlobalScope);
   def(h.shared ? 'SharedWorkerGlobalScope' : 'DedicatedWorkerGlobalScope', h.shared ? SharedWorkerGlobalScope : DedicatedWorkerGlobalScope);
   def('self', G);
+  def('Event', events.Event);
+  def('MessageEvent', MessageEvent);
+  def('ErrorEvent', ErrorEvent);
+  def('CustomEvent', events.CustomEvent);
+  function WorkerNavigator() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperties(WorkerNavigator.prototype, G.__navigatorMembers);
+  Object.defineProperty(WorkerNavigator.prototype, Symbol.toStringTag, { value: 'WorkerNavigator', configurable: true });
+  delete G.__navigatorMembers;
+  def('WorkerNavigator', WorkerNavigator);
+  def('navigator', Object.create(WorkerNavigator.prototype));
+  def('crypto', G.__makeCryptoRandom(h.randomFill));
+  delete G.__makeCryptoRandom;
+  def('reportError', function reportError(e) { report(e); });
+  def('isSecureContext', true);
   def('location', new WorkerLocation(h.href));
   def('origin', new URL(h.href).origin);
   def('onmessage', null);
@@ -78,51 +96,29 @@
     def('onconnect', null);
   } else {
     def('postMessage', function postMessage(value, transfer) {
-      h.post(MESSAGE, wire.send(h, value, wire.transferOf(transfer)));
+      if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope': 1 argument required, but only 0 present.");
+      links.post(value, transfer);
     });
   }
   const ports = new Map();
-  class ConnectPort {
+  const workerPorts = G.__makeWorkerPorts(events, wire.transferOf);
+  const { MessagePort, MessageChannel } = workerPorts;
+  const links = G.__makeWorkerPortLink(h, wire, workerPorts);
+  delete G.__makeWorkerPorts;
+  delete G.__makeWorkerPortLink;
+  def('MessagePort', MessagePort);
+  def('MessageChannel', MessageChannel);
+  class ConnectPort extends MessagePort {
     #id;
-    #listeners = new Map();
-    #queue = [];
-    #started = false;
-    #onmessage = null;
-    constructor(id) { this.#id = id; }
-    get onmessage() { return this.#onmessage; }
-    set onmessage(f) { this.#onmessage = typeof f === 'function' ? f : null; this.start(); }
+    constructor(id) { super(); this.#id = id; }
     postMessage(value, transfer) { h.post(MESSAGE, this.#id + '\u0002' + wire.send(h, value, wire.transferOf(transfer))); }
-    start() {
-      if (this.#started) return;
-      this.#started = true;
-      for (const ev of this.#queue.splice(0)) this.dispatchEvent(ev);
-    }
-    close() { ports.delete(this.#id); }
-    addEventListener(type, f) {
-      if (!this.#listeners.has(type)) this.#listeners.set(type, []);
-      if (f && !this.#listeners.get(type).includes(f)) this.#listeners.get(type).push(f);
-    }
-    removeEventListener(type, f) {
-      const l = this.#listeners.get(type) || [];
-      if (l.includes(f)) l.splice(l.indexOf(f), 1);
-    }
-    dispatchEvent(ev) {
-      if (ev.type === 'message' && !this.#started) { this.#queue.push(ev); return true; }
-      const on = ev.type === 'message' ? this.#onmessage : null;
-      try {
-        if (on) on.call(this, ev);
-        for (const f of (this.#listeners.get(ev.type) || []).slice()) typeof f === 'function' ? f.call(this, ev) : f.handleEvent(ev);
-      } catch (e) {
-        report(e);
-      }
-      return true;
-    }
+    close() { super.close(); ports.delete(this.#id); }
   }
   function sharedDeliver(json, n) {
     if (json.startsWith('\u0003')) {
       const port = new ConnectPort(json.slice(1));
       ports.set(json.slice(1), port);
-      dispatch({ type: 'connect', data: '', origin: '', lastEventId: '', ports: [port], source: port, target: G, currentTarget: G });
+      fire(new MessageEvent('connect', { data: '', ports: [port], source: port }));
       return;
     }
     const at = json.indexOf('\u0002');
@@ -132,10 +128,10 @@
     try {
       data = wire.receive(h, json.slice(at + 1), n);
     } catch (e) {
-      port.dispatchEvent({ type: 'messageerror', data: null, target: port });
+      workerPorts.deliver(port, 'messageerror', null);
       return;
     }
-    port.dispatchEvent({ type: 'message', data, target: port, currentTarget: port, origin: '', ports: [], source: null });
+    workerPorts.deliver(port, 'message', data);
   }
   def('addEventListener', function (type, f) {
     if (!listeners.has(type)) listeners.set(type, []);
@@ -145,7 +141,7 @@
     const l = listeners.get(type) || [];
     if (l.includes(f)) l.splice(l.indexOf(f), 1);
   });
-  def('dispatchEvent', function (ev) { dispatch(ev); return true; });
+  def('dispatchEvent', function dispatchEvent(ev) { return events.dispatch(G, ev, handlers(ev), false); });
   def('close', function close() { h.close(); });
   def('importScripts', function importScripts(...urls) {
     for (const u of urls) (0, eval)(new TextDecoder().decode(bytes(loadScript(String(u)))));
@@ -170,23 +166,6 @@
       return null;
     }
   }
-  def('fetch', function fetch(input) {
-    return new Promise((resolve, reject) => {
-      const url = new URL(String(input && input.url !== undefined ? input.url : input), h.href).href;
-      const raw = loaded(url);
-      if (raw === null) {
-        reject(new TypeError('Failed to fetch'));
-        return;
-      }
-      const text = () => Promise.resolve(new TextDecoder().decode(bytes(raw)));
-      resolve({
-        ok: true, status: 200, statusText: 'OK', url, type: 'basic', redirected: false,
-        headers: { get: () => null, has: () => false },
-        text, json: () => text().then(JSON.parse),
-        arrayBuffer: () => Promise.resolve(bytes(raw).buffer),
-      });
-    });
-  });
   def('XMLHttpRequest', G.__makeWorkerXhr(h, loaded, bytes));
   delete G.__makeWorkerXhr;
   for (const level of ['log', 'info', 'debug', 'warn', 'error']) {
@@ -195,14 +174,14 @@
   def('__wDeliver', function (json, n) {
     if (relayed(json)) return;
     if (h.shared) return sharedDeliver(json, n);
-    let data;
+    let got;
     try {
-      data = wire.receive(h, json, n);
+      got = links.receive(json, n);
     } catch (e) {
-      dispatch({ type: 'messageerror', data: null, target: G });
+      fire(new MessageEvent('messageerror'));
       return;
     }
-    dispatch({ type: 'message', data, target: G, currentTarget: G, origin: '', ports: [], source: null });
+    if (got) fire(new MessageEvent('message', { data: got.data, ports: got.ports }));
   });
   def('__wTick', function () {
     let now = h.now();
@@ -224,7 +203,7 @@
   });
   if (h.worklet) {
     // https://html.spec.whatwg.org/multipage/worklets.html#workletglobalscope
-    for (const k of ['postMessage', 'importScripts', 'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope']) delete G[k];
+    for (const k of ['postMessage', 'importScripts', 'fetch', 'Headers', 'Request', 'Response', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope', 'navigator', 'WorkerNavigator']) delete G[k];
     function WorkletGlobalScope() { throw new TypeError('Illegal constructor'); }
     WorkletGlobalScope.prototype = Object.create(Object.getPrototypeOf(WorkerGlobalScope.prototype), { constructor: { value: WorkletGlobalScope, writable: true, configurable: true } });
     const paint = h.worklet === 1;

@@ -37,13 +37,14 @@ fn childSent(tp: *mut TabProcess, got: ipc.Got) AllocError![]u8 {
         }
 
         .Title { title } => {
-            if title.len > 4096 { return "bad title" }
+            if title.len > ipc.MAX_TITLE { return "bad title" }
 
             try showCommitted(tp, title, tp.committed.bytes())
         }
 
         .SameDocument { url: href, nulls, .. } => {
-            if tp.loading || nulls > 1 || !commitMatches(tp.url.alloc, tp.committed.bytes(), href) { return "bad url" }
+            if nulls > 1 || !(try sameDocumentUrl(tp, href, tp.loading)) { return "bad url" }
+            if tp.loading { return "" }
 
             try showCommitted(tp, tp.title.bytes(), href)
         }
@@ -157,6 +158,7 @@ fn childSent(tp: *mut TabProcess, got: ipc.Got) AllocError![]u8 {
         .PostMessage { .. } => return routePostMessage(tp, got.message)
         .PortPost { .. } => return routePortMessage(tp, got.message)
         .ProxyNavigate { .. } => return navigateProxy(tp, got.message)
+        .FrameChild { .. } => return frameChildSent(tp, got.frame, got.message)
         .HitTestReply { id, key } => return takeHitReply(tp, id, key)
         .FindReply { id, count, active } => return takeFindReply(tp, id, count, active)
         .OutOfMemory => try showCommitted(tp, "Out of memory", tp.committed.bytes())

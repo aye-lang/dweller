@@ -218,6 +218,31 @@ fn window_renderer_oopif_site_effects() {
     }
 }
 
+/// A cross-site frame of 0×0 under `visibility: hidden` (as Cloudflare
+/// Turnstile makes its challenge frame) still runs in a renderer of its
+/// own: its `postMessage` reaches the parent, which then gives the frame
+/// a real size, and the window shows it as the in-process window does.
+#[test]
+fn window_renderer_oopif_site_zero_size() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let golden = scratch().join("oopif_site_zero_in_process.png");
+    let shot = scratch().join("oopif_site_zero.png");
+    let child = srv.base.replace("127.0.0.1", "localhost");
+    run_site(&srv.base, "oopif-zero.html", "", &golden, "loaded renderer:title:ready frame frame");
+    let state = run_site(&srv.base, "oopif-zero.html", "site", &shot, "renderer:loaded renderer:title:ready renderer:child frame");
+    assert_eq!(title_of(line(&state, "renderer ")), format!("Parent {child} ready"), "{state}");
+    let children = kids(&state);
+    assert!(children.len() == 1 && children[0].contains(" frame 200 100 ") && children[0].ends_with(" title Child localhost?zero"), "{state}");
+    assert!(std::fs::read(&shot).unwrap() == std::fs::read(&golden).unwrap(), "{} differs from the in-process window {}", shot.display(), golden.display());
+}
+
 fn title_of(line: &str) -> &str {
     line.split_once(" title ").map(|(_, t)| t).unwrap_or("")
 }
@@ -355,4 +380,55 @@ fn window_renderer_oopif_site_late_fonts() {
     let err = run(&shot, "renderer:loaded renderer:frame frame", &site);
     assert!(err.starts_with("sandbox-probe home="), "{err}");
     assert!(std::fs::read(&shot).unwrap() == std::fs::read(&golden).unwrap(), "with Landlock: {} differs from {}", shot.display(), golden.display());
+}
+
+/// A `127.0.0.1` page frames two `localhost` pages named `a-x` and `c-x`,
+/// each in a renderer of its own, as reCAPTCHA's anchor and challenge
+/// frames sit in a page of another site. From `c-x`, the parent (a window
+/// of another renderer) has `length` 2, `frames['a-x']` is `frames[0]`, an
+/// unknown name is undefined, and `postMessage` through either reaches
+/// `a-x` with `c-x`'s origin.
+#[test]
+fn window_renderer_oopif_site_named_frames() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let child = srv.base.replace("127.0.0.1", "localhost");
+    let page = format!("{}/ui/oopif-named.html", srv.base);
+    let (state, err) = run_state(&page, "site", "renderer:loaded renderer:child renderer:title:done frame", "");
+    assert!(err.is_empty(), "{err}");
+    assert_eq!(kids(&state).len(), 2, "{state}");
+    let want = format!("P a-x got hi from {child},a-x got zero from {child},c-x length 2 nope undefined same true sent done");
+    assert_eq!(title_of(line(&state, "renderer ")), want, "{state}");
+}
+
+/// `postMessage` from a `127.0.0.1` page to its `localhost` frame in
+/// another renderer copies the data with the structured clone algorithm,
+/// as it does in one process (`window_message_structured_clone`): the
+/// frame's descriptions of what it got, sent back through `event.source`,
+/// are the same-process lines, and the reply's `source` is the frame.
+#[test]
+fn window_renderer_oopif_site_structured_clone() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let golden = std::fs::read_to_string(root().join("browser/tests/frames/post_message_clone.txt")).unwrap();
+    let end = golden.find("frame got \"end\"").unwrap();
+    let mut want: Vec<&str> = golden[..end].lines().filter(|l| !l.starts_with("stand-in got")).collect();
+    want.extend(["frame got \"end\" / from parent true", "source is the frame true", "done"]);
+    let page = format!("{}/ui/oopif-clone.html", srv.base);
+    let (state, err) = run_state(&page, "site", "renderer:loaded renderer:child renderer:title:done frame", "");
+    assert!(err.is_empty(), "{err}");
+    assert_eq!(kids(&state).len(), 1, "{state}");
+    assert_eq!(title_of(line(&state, "renderer ")), want.join(" | "), "{state}");
 }

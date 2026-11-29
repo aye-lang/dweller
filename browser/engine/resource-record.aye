@@ -1,0 +1,22 @@
+import net
+import std.mem.Allocator
+
+// spec: https://w3c.github.io/resource-timing/#sec-performanceresourcetiming
+struct ResourceRecord {
+    owned_name: []mut u8
+    owned_url: []mut u8
+    initiator: []u8
+    start: f64
+    end: f64
+    status: i64
+    body_size: usize
+    owned_headers: []mut u8
+    cors: bool
+    delivery: net.Delivery
+
+    fn deinit(self: *Self, alloc: Allocator) {
+        alloc.free(self.owned_name)
+        alloc.free(self.owned_url)
+        alloc.free(self.owned_headers)
+    }
+}

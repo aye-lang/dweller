@@ -1,0 +1,22 @@
+import js
+import js.JsError
+
+fn wakeResources(p: *mut Page) JsError!void {
+    let s = p.script orelse return
+
+    if s.resource_hook == js.NONE || s.resource_queued || p.resources.len() == 0 { return }
+    let it = &mut s.it
+    let arr = try it.newArray(0)
+
+    try it.push(js.objVal(arr))
+    try it.heap.pushElem(arr, it.roots.items()[s.resource_hook])
+
+    let root = try it.addRoot(js.objVal(arr))
+
+    it.pop()
+    tick(s)
+    try s.timers.append(Timer { id: s.next_timer, due: s.now, interval: 0.0, repeat: false, raf: false, root: root, seq: s.seq, delays_load: true })
+    s.next_timer += 1
+    s.seq += 1
+    s.resource_queued = true
+}

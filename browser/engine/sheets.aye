@@ -72,7 +72,7 @@ fn treeSheets(alloc: Allocator, doc: *Document, root: NodeId, base: *Url, addres
             }
             if !disabled {
                 if doc.attr(h, "href") |href| {
-                    try linkedSheet(alloc, doc, base, address, href, media, sheet, doc.attr(h, "crossorigin"), net.parseReferrerPolicy(doc.attr(h, "referrerpolicy") orelse ""), cache)
+                    try linkedSheet(alloc, doc, base, address, href, media, sheet, doc.attr(h, "crossorigin"), net.parseReferrerPolicy(doc.attr(h, "referrerpolicy") orelse ""), cache, "link")
                 }
                 if scripted |ss| {
                     try scriptedRules(alloc, doc, base, address, ss, media, cache, sheet)
@@ -155,12 +155,12 @@ fn isStylesheetLink(doc: *Document, el: NodeId) bool {
     return found
 }
 
-fn linkedSheet(alloc: Allocator, doc: *Document, base: *Url, address: *Url, href: []u8, media: css.Media, sheet: *mut css.Sheet, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy, cache: ?*mut ParsedSheets) AllocError!void {
+fn linkedSheet(alloc: Allocator, doc: *Document, base: *Url, address: *Url, href: []u8, media: css.Media, sheet: *mut css.Sheet, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy, cache: ?*mut ParsedSheets, initiator: []u8) AllocError!void {
     let target = url.resolve(alloc, base, text.trim(href)) catch |e| {
         return
     }
     defer target.deinit(alloc)
-    let res = (try sheetFetch(alloc, doc, &target, address, crossorigin, policy)) orelse {
+    let res = (try sheetFetch(alloc, doc, &target, address, crossorigin, policy, initiator)) orelse {
         noteFailedSheet(target.href, crossorigin != null)
         return
     }
@@ -206,7 +206,7 @@ fn parseWithImports(alloc: Allocator, doc: *Document, base: *Url, address: *Url,
         let href = sheet.imports.items()[first_import + k]
         // The imported sheet's rules go into the layer of its `@import`.
         sheet.base_layer = sheet.import_layers.items()[first_import + k]
-        try linkedSheet(alloc, doc, base, address, href, media, sheet, null, null, null)
+        try linkedSheet(alloc, doc, base, address, href, media, sheet, null, null, null, "css")
     }
     sheet.base_layer = outer_layer
     try sheet.moveRulesFirst(first_rule, mid)

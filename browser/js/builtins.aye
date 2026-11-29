@@ -58,6 +58,11 @@ pub fn installBuiltins(it: *mut Interp) JsError!void {
     try installIteratorMethods(it)
     try installGenerators(it)
     try it.defineNative(g, "queueMicrotask", 1, globalQueueMicrotask)
+
+    let outer_host_defined = it.host_defined
+    it.host_defined = true
+    defer it.host_defined = outer_host_defined
+
     try it.runScript(LIB)
     try installTextCodec(it)
     try installSpecScripts(it)
@@ -1203,7 +1208,13 @@ fn functionToString(it: *mut Interp, a: Args) JsError!Value {
     match it.heap.obj(f).data {
         .Closure { func, .. } => {
             let fi = it.ast.func(func)
-            return it.newString(it.ast.source.bytes()[fi.start as usize..fi.end as usize])
+
+            if !fi.host_defined {
+                return it.newString(it.ast.source.bytes()[fi.start as usize..fi.end as usize])
+            }
+        }
+        .Bound { .. } => {
+            return it.newString("function () { [native code] }")
         }
         _ => {}
     }
@@ -1394,7 +1405,7 @@ fn installConsole(it: *mut Interp) JsError!void {
 }
 
 // The text of console.log's arguments (with printf-like %s %d %i %f %o
-// %O %j %% in a first string argument).
+// %O %j %c %% in a first string argument).
 pub fn formatLog(it: *mut Interp, a: Args, b: *mut text.Builder) JsError!void {
     var next: usize = 0
     if a.argc > 0 && isStr(it.arg(a, 0)) {
@@ -1411,6 +1422,13 @@ pub fn formatLog(it: *mut Interp, a: Args, b: *mut text.Builder) JsError!void {
                     i += 2
                     continue
                 }
+
+                if d == 'c' && next < a.argc {
+                    next += 1
+                    i += 2
+                    continue
+                }
+
                 if (d == 's' || d == 'd' || d == 'i' || d == 'f' || d == 'o' || d == 'O' || d == 'j') && next < a.argc {
                     let v = it.arg(a, next)
                     next += 1
