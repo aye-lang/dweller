@@ -28,6 +28,7 @@ struct Cached {
     stored: i64 = 0
     lifetime: i64 = 0
     epoch: u64 = 0
+    prefetched: ?Prefetched = null
 }
 
 pub struct Cache {
@@ -70,11 +71,13 @@ pub struct Cache {
                 let moved = try dup(alloc, e.moved)
                 errdefer release(alloc, moved)
                 let headers = try dup(alloc, e.headers)
+                let prefetched = e.prefetched
+                self.entries.items()[i].prefetched = null
                 if e.once {
                     self.bytes -= e.body.len
                     freeEntry(self.alloc, self.entries.orderedRemove(i))
                 }
-                return Response { mime: mime, charset: charset, body: body, status: e.status, url: moved, headers_raw: headers }
+                return Response { mime: mime, charset: charset, body: body, status: e.status, url: moved, headers_raw: headers, delivery: deliveryOf(prefetched), prefetched: prefetched }
             }
         }
         return null

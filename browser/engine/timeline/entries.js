@@ -55,7 +55,7 @@ function attributes(C, list) {
 attributes(PerformanceEntry, ['name', 'entryType', 'startTime', 'duration']);
 attributes(PerformanceMark, ['detail']);
 attributes(PerformanceMeasure, ['detail']);
-attributes(PerformanceResourceTiming, ['initiatorType', 'nextHopProtocol', 'workerStart', 'redirectStart', 'redirectEnd', 'fetchStart',
+attributes(PerformanceResourceTiming, ['initiatorType', 'deliveryType', 'nextHopProtocol', 'workerStart', 'redirectStart', 'redirectEnd', 'fetchStart',
   'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'responseStart',
   'responseEnd', 'transferSize', 'encodedBodySize', 'decodedBodySize', 'responseStatus', 'serverTiming']);
 attributes(PerformanceNavigationTiming, ['unloadEventStart', 'unloadEventEnd', 'domInteractive', 'domContentLoadedEventStart',

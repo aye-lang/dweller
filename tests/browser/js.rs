@@ -497,6 +497,78 @@ fn resource_timing() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// Resource Timing of cache hits: a script fetched again in the page and
+/// an image after `<link rel=preload>` or `<link rel=prefetch>` come from
+/// the HTTP cache (`transferSize` 0, `deliveryType` 'cache'), two images
+/// of one URL make one fetch, a prefetched script starts before the
+/// parser reaches it, an observer is called before `load`, and a failed
+/// fetch has an entry with status and sizes 0.
+#[test]
+fn resource_timing_cache() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let page = format!("{}/resource-timing/cache.html", srv.base);
+    let golden = root().join("browser/tests/resource-timing/cache.txt");
+    let out = run(&["dump", "--text", "--js", &page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
+/// Resource Timing after the page is loaded again in the window, with one
+/// renderer and with a renderer per site: the fresh script and image come
+/// from the cache (`transferSize` 0, 'cache'), the `no-cache` script is
+/// revalidated (304: `transferSize` 300, the stored body's sizes), a
+/// failed script has an entry with status 0 and a fetch blocked by CSP
+/// has none.
+#[test]
+fn resource_timing_reload() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let page = format!("{}/resource-timing/reload.html", srv.base);
+    let typed = page
+        .as_bytes()
+        .chunks(30)
+        .map(|c| format!("text:{}", String::from_utf8_lossy(c)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let golden = root().join("browser/tests/resource-timing/reload.txt");
+    let want = std::fs::read_to_string(&golden).unwrap();
+    for site in [false, true] {
+        let loaded = if site { "renderer:loaded" } else { "loaded" };
+        let events = format!("{loaded} key:cmd+l {typed} key:return {loaded}");
+        let mut command = dweller_command();
+        if site {
+            command.env("DWELLER_PROCESS", "site");
+        }
+        let out = command
+            .current_dir(root())
+            .args([page.as_str(), "--frames", "600", "--until-idle", "--text", "--events", &events])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}\n{}", out.status, text(&out.stderr));
+        let got: String = text(&out.stdout)
+            .lines()
+            .filter(|l| ["img ", "script ", "blocked "].iter().any(|p| l.starts_with(p)))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert_eq!(got, want, "site {site}: {page} differs from {}", golden.display());
+    }
+}
+
 /// Web IDL: a DOM operation called with fewer arguments than it requires
 /// throws a `TypeError` before doing anything (`fetch()` rejects with
 /// one); explicit `undefined` arguments, optional ones and operations

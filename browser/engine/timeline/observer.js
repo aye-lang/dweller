@@ -68,7 +68,7 @@ class PerformanceObserver {
 function schedule() {
   if (queued) return;
   queued = true;
-  ak.imageTask(deliver, 0, true);
+  ak.imageTask(deliver, 0);
 }
 
 function deliver() {

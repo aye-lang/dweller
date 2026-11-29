@@ -1544,9 +1544,10 @@ pub let PRELUDE =
     \\delete G.__performanceTimeline;
     \\getter(Performance.prototype, 'onresourcetimingbufferfull', function () { return handlerOf(this, 'resourcetimingbufferfull'); }, function (v) { setHandler(this, 'resourcetimingbufferfull', v); });
     \\function noteFetched(initiatorType, name, startTime, r, earlier, cors) {
-    \\  if (r.error !== undefined) return;
+    \\  if (r.error === 'blocked by Content Security Policy') return;
     \\  const href = new URL(name, document.baseURI).href;
-    \\  performanceTimeline.noteFetch({ name: href, url: r.url || href, initiatorType, startTime, responseEnd: ak.now(), status: r.status, size: earlier + (r.size || 0), headers: r.headers || '', cors });
+    \\  const failed = r.error !== undefined;
+    \\  performanceTimeline.noteFetch({ name: href, url: r.url || href, initiatorType, startTime, responseEnd: ak.now(), status: failed ? 0 : r.status, size: failed ? 0 : earlier + (r.size || 0), headers: failed ? '' : r.headers || '', cors, delivery: 'network' });
     \\}
     \\
     \\function messageOf(m) {

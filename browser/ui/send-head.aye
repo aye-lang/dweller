@@ -26,5 +26,5 @@ fn sendHead(tp: *mut TabProcess, on: u32, id: u32, navigates: bool, document: bo
     defer kept.deinit()
 
     try headersWithoutCookies(res.headers_raw, &mut kept)
-    try ipc.encode(&mut tp.outbox, on, ipc.Message.FetchHead { id: id, doc: doc, status: res.status as u32, tainted: res.tainted as u32, mime: res.mime, charset: res.charset, url: res.url, headers: kept.bytes() })
+    try ipc.encode(&mut tp.outbox, on, ipc.Message.FetchHead { id: id, doc: doc, status: res.status as u32, tainted: res.tainted as u32, delivery: net.deliveryCode(res.delivery), mime: res.mime, charset: res.charset, url: res.url, headers: kept.bytes() })
 }

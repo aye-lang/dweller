@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<title>Resource Timing of cache hits, prefetched responses and failures</title>
+<script>
+const order = [];
+const beforeLoad = new Set();
+new PerformanceObserver(list => {
+  if (!order.includes('observer')) order.push('observer');
+  if (!order.includes('load')) for (const e of list.getEntries()) beforeLoad.add(e.initiatorType);
+}).observe({ type: 'resource' });
+</script>
+<link rel="preload" as="image" href="/cached-file/fresh/paint/img/badge.png?preload">
+<link rel="prefetch" href="/cached-file/fresh/paint/img/badge.png?prefetch">
+<script>
+const busy = performance.now();
+while (performance.now() - busy < 5) {}
+const reached = performance.now();
+</script>
+<script src="/cached-file/fresh/resource-timing/script.js?prefetched"></script>
+<img src="/cached-file/fresh/paint/img/badge.png?twice"><img src="/cached-file/fresh/paint/img/badge.png?twice">
+<pre id="out"></pre>
+<script>
+const lines = [];
+const base = location.origin + '/cached-file/fresh/';
+const named = path => performance.getEntriesByName(base + path);
+const sent = e => e.transferSize > 0 ? 'sent' : 'not sent';
+const listed = path => named(path).map(e => e.initiatorType + ' ' + sent(e) + " '" + e.deliveryType + "'").sort().join(', ');
+const sizes = e => [e.responseStatus, e.transferSize, e.encodedBodySize, e.decodedBodySize].join(' ');
+const loaded = el => new Promise(done => { el.onload = el.onerror = done; });
+
+function image(src) {
+  const img = new Image();
+  img.src = src;
+
+  return loaded(img);
+}
+
+function script(src) {
+  const el = document.createElement('script');
+  el.src = src;
+  document.head.append(el);
+
+  return loaded(el);
+}
+
+async function check() {
+  const atLoad = performance.getEntriesByType('resource').map(e => e.initiatorType);
+  order.push('load');
+  await script(base + 'resource-timing/script.js?prefetched');
+  await image(base + 'paint/img/badge.png?preload');
+  await image(base + 'paint/img/badge.png?prefetch');
+  await fetch('/fail/data.txt').catch(() => {});
+
+  const [first, again] = named('resource-timing/script.js?prefetched');
+  lines.push('order: ' + order.join(' '));
+  lines.push('observed before load: script ' + beforeLoad.has('script') + ', img ' + beforeLoad.has('img'));
+  lines.push('at load: script ' + atLoad.includes('script') + ', img ' + atLoad.includes('img') + ', link ' + atLoad.includes('link'));
+  lines.push("first load: " + sent(first) + " '" + first.deliveryType + "'");
+  lines.push("again in the page: " + sent(again) + " '" + again.deliveryType + "', same sizes " + (again.encodedBodySize === first.encodedBodySize && again.decodedBodySize === first.decodedBodySize));
+  lines.push('prefetched script: starts before its end ' + (first.startTime <= first.responseEnd) + ', before the parser reached it ' + (first.startTime < reached));
+  lines.push('preload then image: ' + listed('paint/img/badge.png?preload'));
+  lines.push('prefetch then image: ' + listed('paint/img/badge.png?prefetch'));
+  lines.push('two images: ' + listed('paint/img/badge.png?twice'));
+  lines.push('failed fetch: ' + performance.getEntriesByName(location.origin + '/fail/data.txt').map(sizes).join(', '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+
+addEventListener('load', check);
+</script>
