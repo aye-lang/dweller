@@ -37,13 +37,14 @@ fn childSent(tp: *mut TabProcess, got: ipc.Got) AllocError![]u8 {
         }
 
         .Title { title } => {
-            if title.len > 4096 { return "bad title" }
+            if title.len > ipc.MAX_TITLE { return "bad title" }
 
             try showCommitted(tp, title, tp.committed.bytes())
         }
 
         .SameDocument { url: href, nulls, .. } => {
-            if tp.loading || nulls > 1 || !commitMatches(tp.url.alloc, tp.committed.bytes(), href) { return "bad url" }
+            if nulls > 1 || !(try sameDocumentUrl(tp, href, tp.loading)) { return "bad url" }
+            if tp.loading { return "" }
 
             try showCommitted(tp, tp.title.bytes(), href)
         }
