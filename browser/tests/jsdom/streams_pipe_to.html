@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<title>Streams pipeTo</title>
+<pre id="out"></pre>
+<script>
+function log(...parts) { document.getElementById('out').textContent += parts.join(' ') + '\n'; }
+// The same output as Node 22: WritableStream and ReadableStream.prototype.pipeTo.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const why = e => e.name === 'TypeError' ? 'TypeError' : e.message;
+async function settle(p) {
+  try { return ['resolved', await p]; } catch (e) { return ['rejected', e]; }
+}
+function source(chunks) {
+  return new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(x); c.close(); } });
+}
+function recorder() {
+  const calls = [];
+  const dest = new WritableStream({
+    write(chunk) { calls.push('write ' + chunk); },
+    close() { calls.push('close'); },
+    abort(r) { calls.push('abort ' + why(r)); },
+  });
+  return [dest, calls];
+}
+async function basic() {
+  const [dest, calls] = recorder();
+  const [how, value] = await settle(source(['a', 'b', 'c']).pipeTo(dest));
+  log('basic', how, value, calls.join(', '), dest.locked);
+}
+async function sourceError() {
+  const boom = new Error('source broke');
+  const src = new ReadableStream({ start(c) { c.enqueue('a'); setTimeout(() => c.error(boom), 5); } });
+  const [dest, calls] = recorder();
+  const [how, e] = await settle(src.pipeTo(dest));
+  log('source error', how, e === boom, calls.join(', '));
+}
+async function destError() {
+  const boom = new Error('sink broke');
+  let cancelled;
+  const src = new ReadableStream({ start(c) { c.enqueue('a'); c.enqueue('b'); }, cancel(r) { cancelled = r; } });
+  const dest = new WritableStream({ write() { throw boom; } });
+  const [how, e] = await settle(src.pipeTo(dest));
+  log('dest error', how, e === boom, cancelled === boom, src.locked, dest.locked);
+}
+async function preventClose() {
+  const [dest, calls] = recorder();
+  const [how] = await settle(source(['x']).pipeTo(dest, { preventClose: true }));
+  log('preventClose', how, dest.locked, calls.join(', '));
+  const w = dest.getWriter();
+  await w.write('y');
+  await w.close();
+  log('preventClose after', calls.join(', '));
+}
+async function locked() {
+  const held = source(['a']);
+  held.getReader();
+  const [dest] = recorder();
+  const [h1, e1] = await settle(held.pipeTo(dest));
+  const busy = new WritableStream();
+  busy.getWriter();
+  const [h2, e2] = await settle(source(['a']).pipeTo(busy));
+  const [h3, e3] = await settle(source(['a']).pipeTo({}));
+  log('locked', h1, why(e1), h2, why(e2), h3, why(e3), dest.locked);
+}
+async function backpressure() {
+  const events = [];
+  let finish;
+  const dest = new WritableStream({ write(chunk) { events.push('write ' + chunk); return new Promise(r => { finish = r; }); } });
+  const w = dest.getWriter();
+  const seen = [w.desiredSize];
+  w.write('a');
+  w.write('b');
+  seen.push(w.desiredSize);
+  let ready = false;
+  w.ready.then(() => { ready = true; });
+  await sleep(5);
+  seen.push(ready);
+  finish();
+  await sleep(5);
+  seen.push(ready, w.desiredSize);
+  finish();
+  await w.ready;
+  seen.push(ready, w.desiredSize);
+  log('backpressure', events.join(', '), seen.join(' '));
+}
+async function signal() {
+  const ac = new AbortController();
+  const reason = new Error('stop');
+  const [dest, calls] = recorder();
+  const src = new ReadableStream({ start(c) { c.enqueue('a'); }, cancel(r) { calls.push('cancel ' + (r === reason)); } });
+  const p = src.pipeTo(dest, { signal: ac.signal });
+  await sleep(5);
+  ac.abort(reason);
+  const [how, e] = await settle(p);
+  log('signal', how, e === reason, calls.join(', '));
+}
+function types() {
+  log('types', typeof ReadableStream.prototype.pipeTo, ReadableStream.prototype.pipeTo.length, typeof WritableStream, typeof WritableStreamDefaultWriter, typeof WritableStreamDefaultController);
+}
+types();
+basic().then(sourceError).then(destError).then(preventClose).then(locked).then(backpressure).then(signal).catch(e => log('FAIL', e));
+</script>
