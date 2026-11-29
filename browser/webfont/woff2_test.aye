@@ -1,0 +1,70 @@
+test "WOFF 2 glyphs past the short loca's 128 KiB stay reachable" {
+    if !woff2Supported() {
+        return
+    }
+
+    let alloc = @testAllocator()
+    let points: usize = 27000
+    let glyf_len = 2 * points + 52
+    let stream_len = 54 + glyf_len
+    let brotli_at: usize = 60
+    let raw_at = brotli_at + 3
+    let glyf_at = raw_at + 54
+    let streams_at = glyf_at + 36
+    var file = alloc.alloc(0 as u8, raw_at + stream_len + 1) catch |e| {
+        return
+    }
+    defer alloc.free(file)
+
+    put32(file, 0, 0x774F4632)
+    put32(file, 4, 0x00010000)
+    put32(file, 8, file.len as u32)
+    put16(file, 12, 3)
+    put32(file, 20, (file.len - brotli_at) as u32)
+
+    let directory = [12]u8{
+        0x01, 54,
+        0x0A, (0x80 | (glyf_len >> 14)) as u8, (0x80 | ((glyf_len >> 7) & 0x7F)) as u8, (glyf_len & 0x7F) as u8,
+        (0x80 | (glyf_len >> 14)) as u8, (0x80 | ((glyf_len >> 7) & 0x7F)) as u8, (glyf_len & 0x7F) as u8,
+        0x0B, 0, 0,
+    }
+
+    for i, b in directory {
+        file[48 + i] = b
+    }
+
+    let meta_block = (((stream_len - 1) << 4) | (1 << 20)) as u32
+
+    file[brotli_at] = (meta_block & 0xFF) as u8
+    file[brotli_at + 1] = ((meta_block >> 8) & 0xFF) as u8
+    file[brotli_at + 2] = (meta_block >> 16) as u8
+    file[file.len - 1] = 0x03
+    put16(file, glyf_at + 4, 2)
+    put32(file, glyf_at + 8, 4)
+    put32(file, glyf_at + 12, 4)
+    put32(file, glyf_at + 16, (points + 1) as u32)
+    put32(file, glyf_at + 20, (points + 3) as u32)
+    put32(file, glyf_at + 28, 4)
+    put16(file, streams_at, 1)
+    put16(file, streams_at + 2, 1)
+    file[streams_at + 4] = 253
+    put16(file, streams_at + 5, points as u32)
+    file[streams_at + 7] = 1
+
+    let sfnt = (try decodeWoff2(alloc, file)) orelse {
+        @expect(false)
+        return
+    }
+    defer alloc.free(sfnt)
+
+    let glyf = be32(sfnt, 12 + 8) as usize
+    let head = be32(sfnt, 28 + 8) as usize
+    let loca = be32(sfnt, 44 + 8) as usize
+    let second = 14 + 5 * points + 2
+
+    @expectEqual(1, be16(sfnt, head + 50))
+    @expectEqual(12, be32(sfnt, 44 + 12))
+    @expectEqual(second as u32, be32(sfnt, loca + 4))
+    @expectEqual(1, be16(sfnt, glyf + second))
+    @expectEqual(be32(sfnt, 12 + 12), be32(sfnt, loca + 8))
+}
