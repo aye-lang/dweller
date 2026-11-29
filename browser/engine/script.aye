@@ -184,6 +184,7 @@ struct Timer {
     stream: bool = false
     stream_poll: bool = false
     javascript_url: bool = false
+    nesting: u32 = 0
 }
 
 /// What a script asked the tab to do; the front end does it once the
@@ -287,6 +288,7 @@ pub struct Script {
     // (components.aye).
     mutation_hook: u32
     timers: List(Timer)
+    timer_nesting: u32 = 0
     next_timer: u32
     seq: u64
     // Milliseconds since the page started (see setRealClock).
@@ -1644,11 +1646,19 @@ fn runTimer(s: *mut Script, i: usize) AllocError!void {
         releaseTimerLoad(s, t)
     }
     if t.repeat {
-        var next = t.due + t.interval
+        var nesting = t.nesting
+
+        if nesting > 0 {
+            nesting = timerNestingLevel(nesting)
+        }
+
+        let interval = nestedTimeout(t.interval, nesting)
+        var next = t.due + interval
         if next <= s.now {
-            next = s.now + t.interval
+            next = s.now + interval
         }
         s.timers.items()[i].due = next
+        s.timers.items()[i].nesting = nesting
         s.timers.items()[i].seq = s.seq
         s.seq += 1
     } else {
@@ -1677,6 +1687,11 @@ fn runTimer(s: *mut Script, i: usize) AllocError!void {
     }
     if !t.repeat {
         it.removeRoot(t.root)
+    }
+    let outer_nesting = s.timer_nesting
+    s.timer_nesting = t.nesting
+    defer {
+        s.timer_nesting = outer_nesting
     }
     try callReported(s, base + 1, argc)
     it.truncate(base)
