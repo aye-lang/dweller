@@ -1,7 +1,8 @@
 // spec: https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports
 (function (G) {
-  G.__makeWorkerPorts = function (report, transferOf) {
+  G.__makeWorkerPorts = function (events, transferOf) {
     const others = new WeakMap();
+    let deliver;
 
     class MessagePort {
       #listeners = new Map();
@@ -25,14 +26,14 @@
         if (!to || this.#closed) return;
 
         setTimeout(() => {
-          if (!to.#closed) to.dispatchEvent({ type: 'message', data, target: to, currentTarget: to, origin: '', lastEventId: '', ports: [], source: null });
+          if (!to.#closed) to.#fire(new events.MessageEvent('message', { data }));
         }, 0);
       }
       start() {
         if (this.#started) return;
 
         this.#started = true;
-        for (const ev of this.#queue.splice(0)) this.dispatchEvent(ev);
+        for (const ev of this.#queue.splice(0)) this.#fire(ev);
       }
       close() { this.#closed = true; }
       addEventListener(type, f) {
@@ -44,24 +45,15 @@
 
         if (l.includes(f)) l.splice(l.indexOf(f), 1);
       }
-      dispatchEvent(ev) {
-        if (ev.type === 'message' && !this.#started) {
-          this.#queue.push(ev);
-          return true;
-        }
+      dispatchEvent(ev) { return events.dispatch(this, ev, this.#handlers(ev.type), false); }
+      #handlers(type) { return [type === 'message' ? this.#onmessage : null, ...(this.#listeners.get(type) || [])]; }
+      #fire(ev) {
+        if (this.#started) events.dispatch(this, ev, this.#handlers(ev.type), true);
+        else this.#queue.push(ev);
+      }
 
-        const on = ev.type === 'message' ? this.#onmessage : null;
-
-        for (const f of [on, ...(this.#listeners.get(ev.type) || [])]) {
-          try {
-            if (typeof f === 'function') f.call(this, ev);
-            else if (f) f.handleEvent(ev);
-          } catch (e) {
-            report(e);
-          }
-        }
-
-        return true;
+      static {
+        deliver = (port, type, data) => port.#fire(new events.MessageEvent(type, { data }));
       }
     }
     class MessageChannel {
@@ -84,6 +76,6 @@
 
     const entangle = (port, send) => others.set(port, send);
 
-    return { MessagePort, MessageChannel, partner, entangle };
+    return { MessagePort, MessageChannel, partner, entangle, deliver };
   };
 })(globalThis);

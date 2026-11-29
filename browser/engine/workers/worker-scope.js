@@ -12,24 +12,26 @@
   function describe(e) {
     return e instanceof Error ? e.name + ': ' + e.message : String(e);
   }
+  let reporting = false;
   function report(e) {
-    h.post(ERROR, 'Uncaught ' + describe(e));
+    const message = 'Uncaught ' + describe(e);
+    if (reporting) return h.post(ERROR, message);
+    reporting = true;
+    const go = fire(new ErrorEvent('error', { message, error: e, cancelable: true }));
+    reporting = false;
+    if (go) h.post(ERROR, message);
   }
-  function dispatch(ev) {
+  function handlers(ev) {
     const on = G['on' + ev.type];
-    try {
-      if (typeof on === 'function') on.call(G, ev);
-    } catch (e) {
-      report(e);
-    }
-    for (const f of (listeners.get(ev.type) || []).slice()) {
-      try {
-        typeof f === 'function' ? f.call(G, ev) : f.handleEvent(ev);
-      } catch (e) {
-        report(e);
-      }
-    }
+    const listed = listeners.get(ev.type) || [];
+    if (typeof on !== 'function') return listed.slice();
+    if (ev.type !== 'error' || !(ev instanceof ErrorEvent)) return [on, ...listed];
+    return [e => { if (on.call(G, e.message, e.filename, e.lineno, e.colno, e.error) === true) e.preventDefault(); }, ...listed];
   }
+  const fire = ev => events.dispatch(G, ev, handlers(ev), true);
+  const events = G.__makeWorkerEvents(h, report);
+  const { MessageEvent, ErrorEvent } = events;
+  delete G.__makeWorkerEvents;
   function bytes(s) {
     const u = new Uint8Array(s.length);
     h.latin1Into(u, s);
@@ -68,6 +70,9 @@
   def('WorkerGlobalScope', WorkerGlobalScope);
   def(h.shared ? 'SharedWorkerGlobalScope' : 'DedicatedWorkerGlobalScope', h.shared ? SharedWorkerGlobalScope : DedicatedWorkerGlobalScope);
   def('self', G);
+  def('Event', events.Event);
+  def('MessageEvent', MessageEvent);
+  def('ErrorEvent', ErrorEvent);
   def('location', new WorkerLocation(h.href));
   def('origin', new URL(h.href).origin);
   def('onmessage', null);
@@ -82,7 +87,7 @@
     });
   }
   const ports = new Map();
-  const workerPorts = G.__makeWorkerPorts(report, wire.transferOf);
+  const workerPorts = G.__makeWorkerPorts(events, wire.transferOf);
   const { MessagePort, MessageChannel } = workerPorts;
   const links = G.__makeWorkerPortLink(h, wire, workerPorts);
   delete G.__makeWorkerPorts;
@@ -99,7 +104,7 @@
     if (json.startsWith('\u0003')) {
       const port = new ConnectPort(json.slice(1));
       ports.set(json.slice(1), port);
-      dispatch({ type: 'connect', data: '', origin: '', lastEventId: '', ports: [port], source: port, target: G, currentTarget: G });
+      fire(new MessageEvent('connect', { data: '', ports: [port], source: port }));
       return;
     }
     const at = json.indexOf('\u0002');
@@ -109,10 +114,10 @@
     try {
       data = wire.receive(h, json.slice(at + 1), n);
     } catch (e) {
-      port.dispatchEvent({ type: 'messageerror', data: null, target: port });
+      workerPorts.deliver(port, 'messageerror', null);
       return;
     }
-    port.dispatchEvent({ type: 'message', data, target: port, currentTarget: port, origin: '', ports: [], source: null });
+    workerPorts.deliver(port, 'message', data);
   }
   def('addEventListener', function (type, f) {
     if (!listeners.has(type)) listeners.set(type, []);
@@ -122,7 +127,7 @@
     const l = listeners.get(type) || [];
     if (l.includes(f)) l.splice(l.indexOf(f), 1);
   });
-  def('dispatchEvent', function (ev) { dispatch(ev); return true; });
+  def('dispatchEvent', function dispatchEvent(ev) { return events.dispatch(G, ev, handlers(ev), false); });
   def('close', function close() { h.close(); });
   def('importScripts', function importScripts(...urls) {
     for (const u of urls) (0, eval)(new TextDecoder().decode(bytes(loadScript(String(u)))));
@@ -176,10 +181,10 @@
     try {
       got = links.receive(json, n);
     } catch (e) {
-      dispatch({ type: 'messageerror', data: null, target: G });
+      fire(new MessageEvent('messageerror'));
       return;
     }
-    if (got) dispatch({ type: 'message', data: got.data, target: G, currentTarget: G, origin: '', ports: got.ports, source: null });
+    if (got) fire(new MessageEvent('message', { data: got.data, ports: got.ports }));
   });
   def('__wTick', function () {
     let now = h.now();

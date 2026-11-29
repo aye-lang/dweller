@@ -30,9 +30,9 @@
       if (!port) return null;
 
       try {
-        port.dispatchEvent({ type: 'message', data: wire.receive(h, json, n), target: port, currentTarget: port, origin: '', lastEventId: '', ports: [], source: null });
+        ports.deliver(port, 'message', wire.receive(h, json, n));
       } catch (e) {
-        port.dispatchEvent({ type: 'messageerror', data: null, target: port });
+        ports.deliver(port, 'messageerror', null);
       }
 
       return null;

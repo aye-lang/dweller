@@ -411,6 +411,15 @@ fn window_message_port_transfer() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// Events the browser fires inside a worker (`message` on the global and
+/// on a `MessagePort`, `error`) are trusted `MessageEvent`s and
+/// `ErrorEvent`s; events a script makes or dispatches are not, and a
+/// script cannot change `isTrusted`.
+#[test]
+fn worker_trusted_events() {
+    check_worker_page("trusted", false);
+}
+
 /// P11.14h: a canvas hands its control to a worker
 /// (`transferControlToOffscreen`, transferred through `postMessage`); the
 /// worker clears its WebGL context in requestAnimationFrame and the frame

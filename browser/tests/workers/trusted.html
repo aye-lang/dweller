@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<title>Workers: trusted events</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const w = new Worker('trusted-worker.js');
+w.onmessage = e => {
+  if (e.data === 'port?') return givePort();
+  log(e.data);
+  if (e.data === 'done') w.terminate();
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+function givePort() {
+  const channel = new MessageChannel();
+
+  w.postMessage('port', [channel.port2]);
+  channel.port1.postMessage('on the port');
+}
+w.postMessage('from the page');
+w.postMessage('stop');
+</script>
