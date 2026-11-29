@@ -1,0 +1,24 @@
+test "the metrics of a font whose first family is an OS face not loaded yet" {
+    var s = System.init(@testAllocator()) catch |e| {
+        return
+    }
+    defer s.deinit()
+
+    let was = os_families_on
+    os_families_on = true
+    defer os_families_on = was
+
+    let before = s.faces.len()
+
+    // Measuring loads the family's OS face (appended to `faces`) and
+    // takes its metrics.
+    for o in osIndex(s.alloc, s.library) {
+        let m = s.metrics(Font { size: 16.0, bold: false, italic: false, mono: false, family: o.owned_family })
+
+        @expect(m.ascent > 0.0)
+
+        if s.faces.len() > before { break }
+    }
+
+    @expect(osIndex(s.alloc, s.library).len == 0 || s.faces.len() > before)
+}
