@@ -233,3 +233,5 @@ what goes wrong is a card the next morning without the owner writing it.
 | Step | Commit | Result |
 |---|---|---|
 | P0.S1 | 4e230345 | `daily.py list` prints 22 journeys; a bad step kind exits 1 |
+| P0.S2a | 0e682044 | `find:`, `click:found`, `until:`, `timeout:` words; `window_events_find_until` passes (rerun in main). A miss ends the script with exit 0; the log line is the signal |
+| P0.S2b | f8879023 + main fix | `daily.py run` on fixtures: test.click, test.go2, test.file PASS, test.miss FAIL at step 2. Main added: a later `go` waits for the new document; a journey `file` answers the picker (`DWELLER_PICKER`) |

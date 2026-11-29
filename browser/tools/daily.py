@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -128,7 +129,10 @@ def plan(journey):
         elif kind == "go":
             if "_" in value:
                 raise ValueError(f"{where}: text: types \"_\" as a space, so the URL {value} cannot be typed")
-            out += ["key:cmd+l", *typed(value, where), "key:return"]
+            # Mark the old document, then wait until a document without
+            # the mark is past loading, so later words never see the old page.
+            out += ["until:" + encoded("window.__dailyOld=1"), "key:cmd+l", *typed(value, where), "key:return",
+                    "until:" + encoded('!window.__dailyOld&&document.readyState!="loading"')]
         elif kind == "click":
             out += ["find:" + encoded(value), "click:found"]
         elif kind == "type":
@@ -214,6 +218,9 @@ def run_journey(args, journey, folder):
         profile = scratch / "profile"
         copy_profile(args.profile, profile)
         env = window_env(not args.headless, DWELLER_PROFILE=str(profile), DWELLER_CONSOLE="1")
+        if journey.get("file"):
+            # The page's file picker answers with the journey's file (picker-args.aye).
+            env["DWELLER_PICKER"] = "printf '%s\\n' " + shlex.quote(str(Path(journey["file"]).resolve()))
         cmd = [str(args.binary), *([start] if start else []), "--frames", str(FRAMES),
                "--events", " ".join(word for word, _ in words), "--save", str(folder / "screen.png")]
         began = time.monotonic()
