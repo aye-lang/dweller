@@ -1,0 +1,55 @@
+import std.mem.AllocError
+import std.text
+
+let PROBE_FIND_JS = "(function(s){var e=document.querySelector(s);if(!e)return '';var r=e.getBoundingClientRect();if(!(r.width>0&&r.height>0))return '';return (r.left+r.width/2)+','+(r.top+r.height/2)})("
+
+/// The `find:SEL` and `until:JS` words of the window's test script
+/// (ui/script.aye): with `find`, the centre of the border box of the
+/// first element that matches selector `arg`, when the box is not empty
+/// (CSS px of the viewport); else whether expression `arg` is truthy
+/// (the point is 0,0). Null when not, when the page has no scripts or
+/// when the script throws.
+pub fn probePage(p: *mut Page, find: bool, arg: []u8) AllocError!?[2]f64 {
+    var src = text.Builder.init(p.alloc)
+    defer src.deinit()
+    var out = text.Builder.init(p.alloc)
+    defer out.deinit()
+    let hex = "0123456789abcdef"
+
+    if find {
+        try src.append(PROBE_FIND_JS)
+        try src.appendByte('"')
+
+        for c in arg {
+            if c == '"' || c == '\\' || c < 0x20 {
+                try src.append("\\u00")
+                try src.appendByte(hex[(c >> 4) as usize])
+                try src.appendByte(hex[(c & 15) as usize])
+            } else {
+                try src.appendByte(c)
+            }
+        }
+
+        try src.append("\")")
+    } else {
+        try src.append("!!(")
+        try src.append(arg)
+        try src.append("\n)")
+    }
+
+    if !(try evalInPage(p, src.bytes(), &mut out)) { return null }
+
+    if !find {
+        if text.eql(out.bytes(), "true") { return [2]f64{0.0, 0.0} }
+
+        return null
+    }
+
+    var parts = text.split(out.bytes(), ",")
+    let xs = parts.next() orelse return null
+    let ys = parts.next() orelse return null
+    let x = text.parseFloat(xs) catch return null
+    let y = text.parseFloat(ys) catch return null
+
+    return [2]f64{x, y}
+}

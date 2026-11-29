@@ -1,0 +1,20 @@
+import ipc
+
+// A renderer's answer to `ask_probe` (probe-waits.aye): an id not asked
+// or a point out of range kills it.
+fn takeProbe(slot: *TabSlot, tp: *mut TabProcess, got: ipc.Got) []u8 {
+    match got.message {
+        .Probe { id, found, x, y } => {
+            if got.frame != slot.id || id == 0 || id != tp.probe_asked || id == tp.probe_got { return "unexpected probe" }
+            if found > 1 || !(x > -1.0e9 && x < 1.0e9 && y > -1.0e9 && y < 1.0e9) { return "bad probe" }
+
+            tp.probe_got = id
+            tp.probe_found = found == 1
+            tp.probe_at = [2]f64{x, y}
+        }
+
+        _ => return "bad probe"
+    }
+
+    return ""
+}

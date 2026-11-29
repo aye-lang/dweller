@@ -1,0 +1,25 @@
+import std.text
+
+test "ask_probe goes to the renderer, probe to the browser, and both round-trip" {
+    var out = text.Builder.init(@testAllocator())
+    defer out.deinit()
+
+    let ask = try roundTrip(&mut out, 7, Message.AskProbe { id: 3, kind: 1, arg: "document.title" })
+
+    match ask.message {
+        .AskProbe { id, kind, arg } => @expect(id == 3 && kind == 1 && text.eql(arg, "document.title"))
+        _ => @expect(false)
+    }
+
+    let sent = Message.Probe { id: 3, found: 1, x: 240.5, y: 18.0 }
+    let got = try roundTrip(&mut out, 7, sent)
+
+    match got.message {
+        .Probe { id, found, x, y } => @expect(id == 3 && found == 1 && x == 240.5 && y == 18.0)
+        _ => @expect(false)
+    }
+
+    @expectEqual(97, Message.AskProbe { id: 0, kind: 0, arg: "" }.kind())
+    @expectEqual(98, sent.kind())
+    @expect(!fromRenderer(Message.AskProbe { id: 0, kind: 0, arg: "" }) && fromRenderer(sent))
+}

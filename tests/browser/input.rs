@@ -1004,3 +1004,35 @@ fn window_hover_local() {
         );
     }
 }
+
+/// P0.S2a: `find:SEL` waits for a visible element and keeps its box
+/// centre, `click:found` clicks there, `until:JS` waits for the page; a
+/// miss ends the script (in the window's process and in a renderer).
+#[test]
+fn window_events_find_until() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let run = |events: &str, mode: &str| {
+        let out = dweller_command()
+            .env("DWELLER_PROCESS", mode)
+            .current_dir(root())
+            .args(["browser/tests/ui/script_find.html", "--font", "fixed", "--width", "600", "--height", "500"])
+            .args(["--frames", "1000", "--until-idle", "--events", events])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{mode} {events}: {}\n{}", out.status, text(&out.stderr));
+        text(&out.stderr)
+    };
+    for mode in ["single", "tab"] {
+        let err = run("find:%23b click:found until:document.title%3D%3D%22clicked%22", mode);
+        let found = err.lines().find(|l| l.starts_with("script: found #b at ")).unwrap_or_else(|| panic!("{mode}: {err}"));
+        let x: i64 = found[20..].split(',').next().unwrap().parse().unwrap();
+        assert!((230..=250).contains(&x), "{mode}: {found}");
+        assert!(err.contains("script: until document.title==\"clicked\" after "), "{mode}: {err}");
+        let err = run("timeout:300 find:%23nope until:true", mode);
+        assert!(err.contains("script: miss find:#nope after "), "{mode}: {err}");
+        assert!(!err.contains("script: until"), "{mode}: the words after a miss ran: {err}");
+    }
+}

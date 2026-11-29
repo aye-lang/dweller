@@ -1,0 +1,122 @@
+import engine
+import ipc
+import std
+import std.mem.AllocError
+import std.text
+import url
+
+// How often a waiting `find:` or `until:` word asks the page again.
+let PROBE_MS: u64 = 50
+
+/// Does the `find:SEL` or `until:JS` word `w` (script.aye) still wait?
+/// It asks the shown tab's page (its renderer, or the page of this
+/// process) at most every PROBE_MS; `find:` keeps the centre of the box
+/// found (window px). When the limit passes, it logs the miss and ends
+/// the script.
+fn probeWaits(ui: *mut Ui, w: []u8) AllocError!bool {
+    let find = text.startsWith(w, "find:")
+
+    if !find && !text.startsWith(w, "until:") { return false }
+
+    var skip: usize = 6
+
+    if find { skip = 5 }
+
+    let arg = try url.percentDecode(ui.alloc, w[skip..])
+    defer ui.alloc.free(arg)
+    let now = std.time.monotonicMs()
+
+    if ui.probe_since == 0 {
+        ui.probe_since = now
+        ui.probe_sent = 0
+    }
+
+    let slot = ui.slots[ui.active].?
+    var at: ?[2]f64 = null
+
+    if contextProcess(slot) |tp| {
+        let answered = tp.probe_got == tp.probe_asked
+
+        if answered && tp.probe_found && ui.probe_sent != 0 { at = windowPoint(ui, tp.page_zoom, tp.probe_at) }
+
+        let ready = tp.hello && !tp.loading && !(tp.url.len() == 0 && slot.session.tab.href().len > 0)
+
+        if at == null && answered && ready && now - ui.probe_sent >= PROBE_MS {
+            tp.probe_asked += 1
+            tp.probe_found = false
+            ui.probe_sent = now
+
+            try ipc.encode(&mut tp.outbox, slot.id, ipc.Message.AskProbe { id: tp.probe_asked, kind: (!find) as u32, arg: arg })
+        }
+    } else if ui.tab.page |p| {
+        if now - ui.probe_sent >= PROBE_MS {
+            ui.probe_sent = now
+
+            if try engine.probePage(p, find, arg) |pt| { at = windowPoint(ui, ui.page_zoom, pt) }
+        }
+    }
+
+    let took = now - ui.probe_since
+    var line = text.Builder.init(ui.alloc)
+    defer line.deinit()
+
+    if at |pt| {
+        ui.probe_since = 0
+        ui.script_held = false
+
+        if find {
+            let x = std.math.floor(pt[0] + 0.5) as i64
+            let y = std.math.floor(pt[1] + 0.5) as i64
+
+            ui.found = [2]i64{x, y}
+
+            try line.append("script: found ")
+            try line.append(arg)
+            try line.append(" at ")
+            try line.appendInt(x)
+            try line.appendByte(',')
+            try line.appendInt(y)
+        } else {
+            try line.append("script: until ")
+            try line.append(arg)
+        }
+
+        try line.append(" after ")
+        try line.appendUint(took)
+        try line.append(" ms\n")
+        std.fs.stderr().write(line.bytes()) catch |e| {}
+
+        return false
+    }
+
+    if took < ui.probe_limit {
+        ui.script_held = true
+
+        return true
+    }
+
+    ui.probe_since = 0
+    try line.append("script: miss ")
+    try line.append(w[..skip])
+    try line.append(arg)
+    try line.append(" after ")
+    try line.appendUint(took)
+    try line.append(" ms\n")
+    std.fs.stderr().write(line.bytes()) catch |e| {}
+    endScript(ui)
+
+    return true
+}
+
+/// A `find:`, `until:` or `click:found` word missed: no later word runs
+/// (`--events` comes with `--frames`: the window ends as after the last
+/// word).
+fn endScript(ui: *mut Ui) {
+    ui.rest.clear()
+    ui.script_held = false
+}
+
+// Point `pt` of the page's viewport (CSS px) in the window.
+fn windowPoint(ui: *Ui, zoom: f64, pt: [2]f64) [2]f64 {
+    return [2]f64{pt[0] * zoom, pt[1] * zoom + ui.top()}
+}

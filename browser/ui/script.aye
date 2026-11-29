@@ -37,6 +37,22 @@
 //     painted         no event: the words after it wait until the page
 //                     was painted for the first time (the
 //                     `ui_first_paint` record; with `--frames`)
+//     find:SEL        no event: the words after it wait until the shown
+//                     tab's document has an element that matches CSS
+//                     selector SEL and whose border box is not empty;
+//                     the centre of that box (a window point) is kept
+//                     ("script: found SEL at X,Y after N ms" on stderr)
+//     click:found     a left click at the point `find:` kept (without
+//                     one: a miss)
+//     until:JS        no event: the words after it wait until expression
+//                     JS is truthy in the shown tab's page ("script:
+//                     until JS after N ms")
+//     timeout:MS      how long a later `find:` or `until:` waits (15000
+//                     by default); when it passes, "script: miss
+//                     find:SEL after N ms" (or until:JS) and no later
+//                     word runs
+//                     SEL and JS are percent-encoded ("%20" a space,
+//                     "%25" a %): a space ends a word
 //
 // `--state` prints the tab's state when the window closes, and `--save
 // FILE.png` writes the last frame.
@@ -250,7 +266,7 @@ fn keySym(name: []u8) ?i32 {
 fn validScript(script: []u8) bool {
     var words = text.split(script, " ")
     while words.next() |w| {
-        if w.len > 0 && scriptEvent(w) == null && agentsWait(w) == null && spaceWordOf(w) == null && !text.eql(w, "frame") && !text.eql(w, "picker") && !text.eql(w, "downloaded") && !text.eql(w, "painted") && !text.eql(w, "loaded") && !text.eql(w, "asked") && !text.eql(w, "overflow") && !text.startsWith(w, "renderer:") && !text.eql(w, "stuck:stop") && !text.eql(w, "dialog:keep") {
+        if w.len > 0 && scriptEvent(w) == null && agentsWait(w) == null && spaceWordOf(w) == null && !text.eql(w, "frame") && !text.eql(w, "picker") && !text.eql(w, "downloaded") && !text.eql(w, "painted") && !text.eql(w, "loaded") && !text.eql(w, "asked") && !text.eql(w, "overflow") && !text.startsWith(w, "renderer:") && !text.eql(w, "stuck:stop") && !text.eql(w, "dialog:keep") && !text.startsWith(w, "find:") && !text.startsWith(w, "until:") && !text.eql(w, "click:found") && timeoutWord(w) == null {
             return false
         }
     }
@@ -271,6 +287,20 @@ fn agentsWait(word: []u8) ?u64 {
     return n as u64
 }
 
+// MS of the word `timeout:MS`.
+fn timeoutWord(word: []u8) ?u64 {
+    if !text.startsWith(word, "timeout:") {
+        return null
+    }
+    let n = text.parseInt(word[8..]) catch |e| {
+        return null
+    }
+    if n < 0 {
+        return null
+    }
+    return n as u64
+}
+
 /// Feeds the scripted events left (`ui.rest`), up to an `agents:N`
 /// whose N requests the agents did not make yet.
 fn resumeScript(ui: *mut Ui) AllocError!void {
@@ -280,10 +310,10 @@ fn resumeScript(ui: *mut Ui) AllocError!void {
         while end < all.len && all[end] != ' ' {
             end += 1
         }
-        var word = @zeroed([64]u8)
+        var word = @zeroed([1024]u8)
         var n = end
-        if n > 64 {
-            n = 64
+        if n > 1024 {
+            n = 1024
         }
         for i in 0..n {
             word[i] = all[i]
@@ -326,10 +356,13 @@ fn resumeScript(ui: *mut Ui) AllocError!void {
         if rendererWaits(ui, w) {
             return
         }
+        if try probeWaits(ui, w) {
+            return
+        }
         if ui.auto_waits && !text.startsWith(w, "wheel:") && (ui.wheel_x != 0.0 || ui.wheel_y != 0.0) {
             try ui.flushWheel()
         }
-        if (scriptEvent(w) != null && rendererBehind(ui)) || stopWaits(ui, w) {
+        if ((scriptEvent(w) != null || text.eql(w, "click:found")) && rendererBehind(ui)) || stopWaits(ui, w) {
             ui.script_held = true
             return
         }
@@ -365,6 +398,26 @@ fn resumeScript(ui: *mut Ui) AllocError!void {
         if text.eql(w, "frame") {
             // The rest waits for the next frame (`Ui.loop`).
             return
+        }
+        if timeoutWord(w) |ms| {
+            ui.probe_limit = ms
+        }
+        if text.eql(w, "click:found") && ui.found == null {
+            std.fs.stderr().write("script: miss click:found\n") catch |e| {}
+            endScript(ui)
+            return
+        }
+        if text.eql(w, "click:found") {
+            let pt = ui.found.?
+            var b = text.Builder.init(ui.alloc)
+            defer b.deinit()
+            try b.append("click:")
+            try b.appendInt(pt[0])
+            try b.appendByte(',')
+            try b.appendInt(pt[1])
+            if scriptEvent(b.bytes()) |ev| {
+                try ui.handle(&ev)
+            }
         }
         if scriptEvent(w) |ev| {
             if ev.kind == SDL_TEXTINPUT {

@@ -1,0 +1,18 @@
+import engine
+import ipc
+
+// The window's test script asks for a `find:` (kind 0) or `until:` (1)
+// word (ui/script.aye): the page answers with engine.probePage.
+fn answerProbe(r: *mut TabRenderer, id: u32, kind: u32, arg: []u8) !void {
+    var found: u32 = 0
+    var at = [2]f64{0.0, 0.0}
+
+    if r.page |p| {
+        if try engine.probePage(p, kind == 0, arg) |pt| {
+            found = 1
+            at = pt
+        }
+    }
+
+    try send(r.alloc, r.conn, r.tab, ipc.Message.Probe { id: id, found: found, x: at[0], y: at[1] })
+}
