@@ -3,6 +3,8 @@
   const hidden = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, configurable: true });
   const blobs = URL._blobStore;
   const workers = new Map();
+  const links = G.__makeWorkerPortLinkPage(h, wire, id => workers.has(id));
+  delete G.__makeWorkerPortLinkPage;
   function fire(target, name, ev) {
     target.dispatchEvent(ev);
     return ev;
@@ -35,7 +37,7 @@
     }
     postMessage(value, transfer) {
       if (!workers.has(this._id)) return;
-      h.post(this._id, wire.send({ stage: b => h.stage(this._id, b) }, value, wire.transferOf(transfer)));
+      links.post(this._id, value, transfer);
     }
     terminate() {
       if (!workers.delete(this._id)) return;
@@ -220,13 +222,13 @@
       return;
     }
     if (w._shared) return w._deliver(json, n);
-    let data;
+    let got;
     try {
-      data = wire.receive({ size: i => h.size(id, i), fill: (i, b) => h.fill(id, i, b) }, json, n);
+      got = links.receive(id, json, n);
     } catch (e) {
       fire(w, 'messageerror', new MessageEvent('messageerror', { data: null }));
       return;
     }
-    fire(w, 'message', new MessageEvent('message', { data }));
+    if (got) fire(w, 'message', new MessageEvent('message', { data: got.data, ports: got.ports }));
   });
 })(globalThis, globalThis.__workerHost, globalThis.__wire);

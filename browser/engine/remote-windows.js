@@ -8,7 +8,7 @@ const stage = { stage: b => ak.stageRemote(b) };
 
 // blink: core/messaging/message_port.cc (Entangle: a port whose other end is in another process)
 const bind = (port, tab, key) => {
-  port._remote = { tab, key };
+  port._remote = { tab, key, send: ak.portSend };
   ports.set(tab + ':' + key, port);
   if (tab === 0) ak.portOpen(tab, key);
 };

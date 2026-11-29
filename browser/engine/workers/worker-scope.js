@@ -78,12 +78,15 @@
     def('onconnect', null);
   } else {
     def('postMessage', function postMessage(value, transfer) {
-      h.post(MESSAGE, wire.send(h, value, wire.transferOf(transfer)));
+      links.post(value, transfer);
     });
   }
   const ports = new Map();
-  const { MessagePort, MessageChannel } = G.__makeWorkerPorts(report, wire.transferOf);
+  const workerPorts = G.__makeWorkerPorts(report, wire.transferOf);
+  const { MessagePort, MessageChannel } = workerPorts;
+  const links = G.__makeWorkerPortLink(h, wire, workerPorts);
   delete G.__makeWorkerPorts;
+  delete G.__makeWorkerPortLink;
   def('MessagePort', MessagePort);
   def('MessageChannel', MessageChannel);
   class ConnectPort extends MessagePort {
@@ -169,14 +172,14 @@
   def('__wDeliver', function (json, n) {
     if (relayed(json)) return;
     if (h.shared) return sharedDeliver(json, n);
-    let data;
+    let got;
     try {
-      data = wire.receive(h, json, n);
+      got = links.receive(json, n);
     } catch (e) {
       dispatch({ type: 'messageerror', data: null, target: G });
       return;
     }
-    dispatch({ type: 'message', data, target: G, currentTarget: G, origin: '', ports: [], source: null });
+    if (got) dispatch({ type: 'message', data: got.data, target: G, currentTarget: G, origin: '', ports: got.ports, source: null });
   });
   def('__wTick', function () {
     let now = h.now();

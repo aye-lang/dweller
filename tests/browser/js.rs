@@ -381,6 +381,14 @@ fn worker_message_channel() {
     check_worker_page("channel", false);
 }
 
+/// A `MessagePort` transferred both ways between a page and its worker:
+/// it arrives in `ports` (and in the data where it appears), and the port
+/// kept by the sender talks to it with clones, held until `start()`.
+#[test]
+fn worker_message_port_transfer() {
+    check_worker_page("port", false);
+}
+
 /// P11.14h: a canvas hands its control to a worker
 /// (`transferControlToOffscreen`, transferred through `postMessage`); the
 /// worker clears its WebGL context in requestAnimationFrame and the frame

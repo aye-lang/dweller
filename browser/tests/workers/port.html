@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<title>Workers: transferring a MessagePort</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const w = new Worker('port-worker.js');
+w.onmessage = e => {
+  if (e.data === 'take') return take(e.ports);
+  if (e.data === 'give') return give();
+  log(e.data);
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+function take(ports) {
+  const port = ports[0];
+  const sent = { text: 'from the page' };
+
+  log('page got', ports.length, 'port', port instanceof MessagePort);
+  port.onmessage = e => log('page port got', e.data.text);
+  port.postMessage(sent);
+  sent.text = 'changed';
+}
+function give() {
+  const channel = new MessageChannel();
+
+  channel.port1.onmessage = e => {
+    log('page port got', e.data.text);
+    w.terminate();
+    log('done');
+  };
+  w.postMessage({ port: channel.port2 }, [channel.port2]);
+  channel.port1.postMessage({ text: 'sent before the worker listened' });
+}
+</script>

@@ -13,8 +13,14 @@
       get onmessage() { return this.#onmessage; }
       set onmessage(f) { this.#onmessage = typeof f === 'function' ? f : null; this.start(); }
       postMessage(value, transfer) {
-        const data = structuredClone(value, { transfer: transferOf(transfer) });
         const to = others.get(this);
+
+        if (typeof to === 'function') {
+          if (!this.#closed) to(value, transfer);
+          return;
+        }
+
+        const data = structuredClone(value, { transfer: transferOf(transfer) });
 
         if (!to || this.#closed) return;
 
@@ -67,6 +73,17 @@
       }
     }
 
-    return { MessagePort, MessageChannel };
+    function partner(port) {
+      const other = others.get(port);
+      const msg = 'A MessagePort could not be transferred.';
+
+      if (!(other instanceof MessagePort)) throw typeof G.DOMException === 'function' ? new G.DOMException(msg, 'DataCloneError') : new TypeError(msg);
+
+      return other;
+    }
+
+    const entangle = (port, send) => others.set(port, send);
+
+    return { MessagePort, MessageChannel, partner, entangle };
   };
 })(globalThis);
