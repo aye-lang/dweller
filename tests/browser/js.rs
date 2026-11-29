@@ -398,6 +398,38 @@ fn worker_trusted_events() {
     check_worker_page("trusted", false);
 }
 
+/// A worker's `navigator` is a `WorkerNavigator` whose NavigatorID,
+/// NavigatorLanguage, NavigatorOnLine and hardwareConcurrency members
+/// equal the window's `navigator`, with no `userAgentData`.
+#[test]
+fn worker_navigator() {
+    check_worker_page("navigator", false);
+}
+
+/// The WorkerGlobalScope members a window also has: crypto's random
+/// values, atob and btoa, DOMException, CustomEvent, reportError,
+/// isSecureContext, performance and structuredClone.
+#[test]
+fn worker_globals() {
+    check_worker_page("globals", false);
+}
+
+/// An uncaught error of a dedicated or a shared worker is logged with
+/// the worker's script URL.
+#[test]
+fn worker_error_label() {
+    let out = run(&["dump", "--text", "--js", "browser/tests/workers/error-label.html"]);
+    let err = text(&out.stderr);
+    let line = "[error] Uncaught Error: boom (in worker: file://";
+    let lines: Vec<&str> = err.lines().collect();
+    assert!(
+        out.status.success()
+            && lines.len() == 2
+            && lines.iter().all(|l| l.starts_with(line) && l.ends_with("/browser/tests/workers/throws-worker.js)")),
+        "{err}"
+    );
+}
+
 /// P11.14h: a canvas hands its control to a worker
 /// (`transferControlToOffscreen`, transferred through `postMessage`); the
 /// worker clears its WebGL context in requestAnimationFrame and the frame

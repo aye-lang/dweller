@@ -73,6 +73,17 @@
   def('Event', events.Event);
   def('MessageEvent', MessageEvent);
   def('ErrorEvent', ErrorEvent);
+  def('CustomEvent', events.CustomEvent);
+  function WorkerNavigator() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperties(WorkerNavigator.prototype, G.__navigatorMembers);
+  Object.defineProperty(WorkerNavigator.prototype, Symbol.toStringTag, { value: 'WorkerNavigator', configurable: true });
+  delete G.__navigatorMembers;
+  def('WorkerNavigator', WorkerNavigator);
+  def('navigator', Object.create(WorkerNavigator.prototype));
+  def('crypto', G.__makeCryptoRandom(h.randomFill));
+  delete G.__makeCryptoRandom;
+  def('reportError', function reportError(e) { report(e); });
+  def('isSecureContext', true);
   def('location', new WorkerLocation(h.href));
   def('origin', new URL(h.href).origin);
   def('onmessage', null);
@@ -206,7 +217,7 @@
   });
   if (h.worklet) {
     // https://html.spec.whatwg.org/multipage/worklets.html#workletglobalscope
-    for (const k of ['postMessage', 'importScripts', 'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope']) delete G[k];
+    for (const k of ['postMessage', 'importScripts', 'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope', 'navigator', 'WorkerNavigator']) delete G[k];
     function WorkletGlobalScope() { throw new TypeError('Illegal constructor'); }
     WorkletGlobalScope.prototype = Object.create(Object.getPrototypeOf(WorkerGlobalScope.prototype), { constructor: { value: WorkletGlobalScope, writable: true, configurable: true } });
     const paint = h.worklet === 1;

@@ -32,13 +32,7 @@ pub let PRELUDE =
     \\  ak.report(e);
     \\}
     \\
-    \\class DOMException extends Error {
-    \\  constructor(message, name) {
-    \\    super(message === undefined ? '' : String(message));
-    \\    this.name = name === undefined ? 'Error' : String(name);
-    \\  }
-    \\}
-    \\hidden(G, 'DOMException', DOMException);
+    \\const DOMException = G.DOMException;
     \\
     \\// ---- events
     \\
@@ -1450,21 +1444,11 @@ pub let PRELUDE =
     \\hidden(G, 'focus', function () {});
     \\hidden(G, 'blur', function () {});
     \\class Navigator {
-    \\  get userAgent() { return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1'; }
-    \\  get appVersion() { return '5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1'; }
-    \\  get appName() { return 'Netscape'; }
-    \\  get appCodeName() { return 'Mozilla'; }
-    \\  get product() { return 'Gecko'; }
     \\  get productSub() { return '20030107'; }
     \\  get vendor() { return ''; }
     \\  get vendorSub() { return ''; }
-    \\  get platform() { return ''; }
-    \\  get language() { return 'en-US'; }
-    \\  get languages() { return ['en-US', 'en']; }
-    \\  get onLine() { return true; }
     \\  get cookieEnabled() { return true; }
     \\  get doNotTrack() { return null; }
-    \\  get hardwareConcurrency() { return 4; }
     \\  get maxTouchPoints() { return 0; }
     \\  get webdriver() { return false; }
     \\  get pdfViewerEnabled() { return false; }
@@ -1482,6 +1466,8 @@ pub let PRELUDE =
     \\  }
     \\  vibrate() { return false; }
     \\}
+    \\Object.defineProperties(Navigator.prototype, G.__navigatorMembers);
+    \\delete G.__navigatorMembers;
     \\hidden(G, 'Navigator', Navigator);
     \\getter(Navigator.prototype, 'userActivation', function () { return { hasBeenActive: actUntil > 0 || hasActivation(), isActive: hasActivation() }; });
     \\hidden(G, 'navigator', new Navigator());
@@ -2569,37 +2555,6 @@ pub let PRELUDE =
     \\hidden(ETP, 'constructor', EventTargetCtor);
     \\hidden(G, 'EventTarget', EventTargetCtor);
     \\
-    \\// atob and btoa
-    \\const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    \\hidden(G, 'btoa', function btoa(s) {
-    \\  s = String(s);
-    \\  let out = '';
-    \\  for (let i = 0; i < s.length; i += 3) {
-    \\    const a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2);
-    \\    if (a > 255 || b > 255 || c > 255) throw new DOMException("Failed to execute 'btoa' on 'Window': The string to be encoded contains characters outside of the Latin1 range.", 'InvalidCharacterError');
-    \\    const n = (a << 16) | ((b || 0) << 8) | (c || 0);
-    \\    out += B64[n >> 18] + B64[(n >> 12) & 63] + (i + 1 < s.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < s.length ? B64[n & 63] : '=');
-    \\  }
-    \\  return out;
-    \\});
-    \\hidden(G, 'atob', function atob(s) {
-    \\  s = String(s).replace(/[\t\n\f\r ]/g, '');
-    \\  if (s.length % 4 === 0) s = s.replace(/==?$/, '');
-    \\  if (s.length % 4 === 1 || /[^A-Za-z0-9+/]/.test(s)) throw new DOMException("Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.", 'InvalidCharacterError');
-    \\  let out = '';
-    \\  let bits = 0, n = 0;
-    \\  for (const ch of s) {
-    \\    n = (n << 6) | B64.indexOf(ch);
-    \\    bits += 6;
-    \\    if (bits >= 8) {
-    \\      bits -= 8;
-    \\      out += String.fromCharCode((n >> bits) & 255);
-    \\    }
-    \\  }
-    \\  return out;
-    \\});
-    \\
-    \\
     \\// URLSearchParams and URL (the parsing is the browser's: ak.parseUrl)
     \\function formEncode(s) {
     \\  return encodeURIComponent(s).replace(/[!'()~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, '+');
@@ -3047,24 +3002,8 @@ pub let PRELUDE =
     \\  return this._fonts;
     \\});
     \\
-    \\// crypto: random values from Math.random (not for secrets)
-    \\const crypto = {
-    \\  getRandomValues(a) {
-    \\    if (!ArrayBuffer.isView(a)) throw new TypeError("Failed to execute 'getRandomValues' on 'Crypto': parameter 1 is not of type 'ArrayBufferView'.");
-    \\    if (a instanceof Float32Array || a instanceof Float64Array || a instanceof DataView) throw new DOMException("Failed to execute 'getRandomValues' on 'Crypto': The provided ArrayBufferView is of type '" + a.constructor.name + "', which is not an integer array type.", 'TypeMismatchError');
-    \\    if (a.byteLength > 65536) throw new DOMException("Failed to execute 'getRandomValues' on 'Crypto': The ArrayBufferView's byte length (" + a.byteLength + ") exceeds the number of bytes of entropy available via this API (65536).", 'QuotaExceededError');
-    \\    ak.randomFill(a);
-    \\    return a;
-    \\  },
-    \\  randomUUID() {
-    \\    const h = [];
-    \\    for (let i = 0; i < 32; i++) h.push(Math.floor(Math.random() * 16));
-    \\    h[12] = 4;
-    \\    h[16] = 8 | (h[16] & 3);
-    \\    const s = h.map(x => x.toString(16)).join('');
-    \\    return s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20);
-    \\  },
-    \\};
+    \\const crypto = G.__makeCryptoRandom(a => ak.randomFill(a));
+    \\delete G.__makeCryptoRandom;
     \\const DIGESTS = { 'SHA-1': [1, 20], 'SHA-256': [256, 32], 'SHA-384': [384, 48], 'SHA-512': [512, 64] };
     \\class SubtleCrypto {
     \\  digest(algorithm, data) {
