@@ -1772,7 +1772,7 @@ pub let PRELUDE =
     \\}
     \\function startTimer(fn, ms, repeat, args) {
     \\  const f = callableOf(fn);
-    \\  return f === null ? 0 : ak.setTimer(f, ms, repeat, args, false);
+    \\  return f === null ? 0 : ak.setTimer(f, ms, repeat, args, false, true);
     \\}
     \\hidden(G, 'setTimeout', function (fn, ms, ...args) { return startTimer(fn, ms, false, args); });
     \\hidden(G, 'setInterval', function (fn, ms, ...args) { return startTimer(fn, ms, true, args); });
@@ -3764,9 +3764,9 @@ pub let PRELUDE =
     \\    const to = this._other;
     \\    if (this._remote && !this._closed) return ak.portSend(this, data);
     \\    if (!to || this._closed) return;
-    \\    setTimeout(() => {
+    \\    ak.setTimer(() => {
     \\      if (!to._closed) to._deliver(data);
-    \\    }, 0);
+    \\    }, 0, false, [], false);
     \\  }
     \\  _deliver(data) {
     \\    const ev = new MessageEvent('message', { data });
@@ -3798,10 +3798,10 @@ pub let PRELUDE =
     \\hidden(G, 'BroadcastChannel', BroadcastChannel);
     \\hidden(G, 'postMessage', function postMessage(data, origin) {
     \\  const from = ak.urlPart('origin');
-    \\  setTimeout(() => {
+    \\  ak.setTimer(() => {
     \\    const ev = new MessageEvent('message', { data, origin: from, source: G });
     \\    dispatch(G, ev);
-    \\  }, 0);
+    \\  }, 0, false, [], false);
     \\});
     \\getter(G, 'onmessage', function () { return handlerOf(G, 'message'); }, function (v) { setHandler(G, 'message', v); });
     \\
@@ -5359,7 +5359,7 @@ pub let PRELUDE =
     \\        if (w > EPS && w < wait) wait = w;
     \\      }
     \\      if (wait < Infinity) this._timer = setTimeout(() => { this._timer = 0; this._update(); }, Math.ceil(wait));
-    \\    } else if (state === 'running') this._timer = setTimeout(() => { this._timer = 0; this._update(); }, 0);
+    \\    } else if (state === 'running') this._timer = ak.setTimer(() => { this._timer = 0; this._update(); }, 0, false, [], false);
     \\    this._applyFill();
     \\    if (this._relevant() && !animationsAll.includes(this)) {
     \\      animationsAll.push(this);

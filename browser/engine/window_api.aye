@@ -35,7 +35,7 @@ fn installWindow(s: *mut Script) JsError!void {
     try defMethod(it, o, "parseDocument", 1, akParseDocument)
     try defMethod(it, o, "evalGlobal", 1, akEvalGlobal)
     try defMethod(it, o, "stringCodeRefused", 1, akStringCodeRefused)
-    try defMethod(it, o, "setTimer", 5, akSetTimer)
+    try defMethod(it, o, "setTimer", 6, akSetTimer)
     try defMethod(it, o, "clearTimer", 1, akClearTimer)
     try defMethod(it, o, "queueMicrotask", 1, akQueueMicrotask)
     try defMethod(it, o, "activate", 1, akActivate)
@@ -231,7 +231,7 @@ fn akCompile(it: *mut Interp, a: Args) JsError!Value {
     return it.evalScript(b.bytes())
 }
 
-// setTimer(callback, ms, repeat, args, animationFrame): the timer's id.
+// setTimer(callback, ms, repeat, args, animationFrame, nested): the timer's id.
 fn akSetTimer(it: *mut Interp, a: Args) JsError!Value {
     let s = scriptOf(it)
     let cb = try js.callableArg(it, a, 0)
@@ -241,6 +241,12 @@ fn akSetTimer(it: *mut Interp, a: Args) JsError!Value {
     }
     let repeat = it.toBoolean(it.arg(a, 2))
     let raf = it.toBoolean(it.arg(a, 4))
+    var nesting: u32 = 0
+
+    if it.toBoolean(it.arg(a, 5)) {
+        nesting = timerNestingLevel(s.timer_nesting)
+    }
+
     let arr = try it.newArray(0)
     try it.push(js.objVal(arr))
     try it.heap.pushElem(arr, cb)
@@ -253,14 +259,10 @@ fn akSetTimer(it: *mut Interp, a: Args) JsError!Value {
     }
     let root = try it.addRoot(js.objVal(arr))
     it.pop()
-    var interval = ms
-    if repeat && interval < 4.0 {
-        interval = 4.0
-    }
     tick(s)
     let id = s.next_timer
     s.next_timer += 1
-    try s.timers.append(Timer { id: id, due: s.now + ms, interval: interval, repeat: repeat, raf: raf, root: root, seq: s.seq })
+    try s.timers.append(Timer { id: id, due: s.now + nestedTimeout(ms, nesting), interval: ms, repeat: repeat, raf: raf, root: root, seq: s.seq, nesting: nesting })
     s.seq += 1
     return js.numVal(id as f64)
 }

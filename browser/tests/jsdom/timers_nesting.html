@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<title>Timer nesting</title>
+<pre id="out"></pre>
+<script>
+function log(s) { document.getElementById('out').textContent += s + '\n'; }
+function gaps(times) { return times.slice(1).map((t, i) => t - times[i] >= 4 ? 'clamped' : 'free').join(' '); }
+
+function chain(ms, steps, done) {
+  const times = [performance.now()];
+  function step() {
+    times.push(performance.now());
+    if (times.length <= steps) setTimeout(step, ms);
+    else done(times);
+  }
+  setTimeout(step, ms);
+}
+
+function interval(runs, done) {
+  const times = [performance.now()];
+  const id = setInterval(() => {
+    times.push(performance.now());
+    if (times.length > runs) {
+      clearInterval(id);
+      done(times);
+    }
+  }, 0);
+}
+
+function fromMessage(done) {
+  window.addEventListener('message', () => chain(0, 3, done), { once: true });
+  window.postMessage('go', '*');
+}
+
+function fromPort(done) {
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => chain(0, 3, done);
+  ch.port2.postMessage('go');
+}
+
+chain(0, 20, times => {
+  log('timeout 0: ' + gaps(times));
+  fromMessage(after => log('after message: ' + gaps(after)));
+  fromPort(after => log('after port message: ' + gaps(after)));
+});
+chain(10, 5, times => log('timeout 10: ' + times.slice(1).map((t, i) => t - times[i] >= 10 ? 'kept' : 'short').join(' ')));
+chain(-5, 8, times => log('timeout -5: ' + gaps(times)));
+interval(10, times => log('interval 0: ' + gaps(times)));
+</script>
