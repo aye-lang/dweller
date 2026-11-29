@@ -532,9 +532,9 @@ pub let PRELUDE =
     \\  }
     \\  ev.isTrusted = true;
     \\  const page = (type === 'DOMContentLoaded' && target === document) || (type === 'load' && target === G);
-    \\  if (page) pageEvent(type, false);
+    \\  if (page) performanceTimeline.pageEvent(type, false);
     \\  const r = dispatch(target, ev);
-    \\  if (page) pageEvent(type, true);
+    \\  if (page) performanceTimeline.pageEvent(type, true);
     \\  return r;
     \\}
     \\
@@ -1540,114 +1540,14 @@ pub let PRELUDE =
     \\  return new ComputedStyle(el);
     \\});
     \\
-    \\// performance: the page's clock (ms since it started), navigation
-    \\// timing (the parts a page has: DOMContentLoaded and load, set when
-    \\// they fire), marks and measures. Network timings are the start.
-    \\const timeOrigin = Date.now() - ak.now();
-    \\const navigation = {
-    \\  name: '', entryType: 'navigation', startTime: 0, duration: 0, initiatorType: 'navigation', nextHopProtocol: 'http/1.1',
-    \\  workerStart: 0, redirectStart: 0, redirectEnd: 0, fetchStart: 0, domainLookupStart: 0, domainLookupEnd: 0, connectStart: 0,
-    \\  connectEnd: 0, secureConnectionStart: 0, requestStart: 0, responseStart: 0, responseEnd: 0, transferSize: 0, encodedBodySize: 0,
-    \\  decodedBodySize: 0, serverTiming: [], unloadEventStart: 0, unloadEventEnd: 0, domInteractive: 0, domContentLoadedEventStart: 0,
-    \\  domContentLoadedEventEnd: 0, domComplete: 0, loadEventStart: 0, loadEventEnd: 0, type: 'navigate', redirectCount: 0,
-    \\  toJSON() { return Object.assign({}, this); },
-    \\};
-    \\getter(navigation, 'name', function () { return ak.url(); });
-    \\// performance.timing: the same moments in ms since the epoch; 0 for
-    \\// what did not happen (yet).
-    \\const happened = new Set(['navigationStart', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'requestStart', 'responseStart', 'responseEnd', 'domLoading']);
-    \\const timing = {};
-    \\for (const k of ['navigationStart', 'unloadEventStart', 'unloadEventEnd', 'redirectStart', 'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart', 'requestStart', 'responseStart', 'responseEnd', 'domLoading', 'domInteractive', 'domContentLoadedEventStart', 'domContentLoadedEventEnd', 'domComplete', 'loadEventStart', 'loadEventEnd']) {
-    \\  Object.defineProperty(timing, k, { enumerable: true, get() {
-    \\    return happened.has(k) ? Math.round(timeOrigin + (navigation[k] || 0)) : 0;
-    \\  } });
+    \\const performanceTimeline = G.__performanceTimeline(ak, hidden, getter, ETP);
+    \\delete G.__performanceTimeline;
+    \\getter(Performance.prototype, 'onresourcetimingbufferfull', function () { return handlerOf(this, 'resourcetimingbufferfull'); }, function (v) { setHandler(this, 'resourcetimingbufferfull', v); });
+    \\function noteFetched(initiatorType, name, startTime, r, earlier, cors) {
+    \\  if (r.error !== undefined) return;
+    \\  const href = new URL(name, document.baseURI).href;
+    \\  performanceTimeline.noteFetch({ name: href, url: r.url || href, initiatorType, startTime, responseEnd: ak.now(), status: r.status, size: earlier + (r.size || 0), headers: r.headers || '', cors });
     \\}
-    \\hidden(timing, 'toJSON', function () { return Object.assign({}, this); });
-    \\// DOMContentLoaded and load (`end`: after their listeners).
-    \\function pageEvent(type, end) {
-    \\  const t = ak.now();
-    \\  const keys = type === 'DOMContentLoaded' ? (end ? ['domContentLoadedEventEnd'] : ['domInteractive', 'domContentLoadedEventStart']) : (end ? ['loadEventEnd', 'duration'] : ['domComplete', 'loadEventStart']);
-    \\  for (const k of keys) {
-    \\    navigation[k] = t;
-    \\    happened.add(k);
-    \\  }
-    \\}
-    \\let entries = [];
-    \\function timeOf(x) {
-    \\  if (typeof x === 'number') return x;
-    \\  if (x === undefined) return ak.now();
-    \\  const name = String(x);
-    \\  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].entryType === 'mark' && entries[i].name === name) return entries[i].startTime;
-    \\  if (name in timing) {
-    \\    if (timing[name] === 0) throw new DOMException("Failed to execute 'measure' on 'Performance': '" + name + "' is empty: either the event hasn't happened yet, or it would provide cross-origin timing information.", 'InvalidAccessError');
-    \\    return timing[name] - timeOrigin;
-    \\  }
-    \\  throw new DOMException("Failed to execute 'measure' on 'Performance': The mark '" + name + "' does not exist.", 'SyntaxError');
-    \\}
-    \\class PerformanceEntry {
-    \\  constructor(name, entryType, startTime, duration, detail) {
-    \\    this.name = name;
-    \\    this.entryType = entryType;
-    \\    this.startTime = startTime;
-    \\    this.duration = duration;
-    \\    this.detail = detail === undefined ? null : detail;
-    \\  }
-    \\  toJSON() { return Object.assign({}, this); }
-    \\}
-    \\class Performance {
-    \\  get timeOrigin() { return timeOrigin; }
-    \\  get timing() { return timing; }
-    \\  get navigation() { return { type: 0, redirectCount: 0, TYPE_NAVIGATE: 0, TYPE_RELOAD: 1, TYPE_BACK_FORWARD: 2, TYPE_RESERVED: 255 }; }
-    \\  now() { return ak.now(); }
-    \\  mark(name, opts) {
-    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'mark' on 'Performance': 1 argument required, but only 0 present.");
-    \\    const e = new PerformanceEntry(String(name), 'mark', opts && opts.startTime !== undefined ? Number(opts.startTime) : ak.now(), 0, opts && opts.detail);
-    \\    entries.push(e);
-    \\    return e;
-    \\  }
-    \\  measure(name, start, end) {
-    \\    let detail;
-    \\    let s = 0, f = ak.now();
-    \\    if (start && typeof start === 'object') {
-    \\      detail = start.detail;
-    \\      if (start.start !== undefined) s = timeOf(start.start);
-    \\      if (start.end !== undefined) f = timeOf(start.end);
-    \\      if (start.duration !== undefined) {
-    \\        if (start.start !== undefined) f = s + Number(start.duration);
-    \\        else s = f - Number(start.duration);
-    \\      }
-    \\    } else {
-    \\      if (start !== undefined) s = timeOf(start);
-    \\      if (end !== undefined) f = timeOf(end);
-    \\    }
-    \\    const e = new PerformanceEntry(String(name), 'measure', s, f - s, detail);
-    \\    entries.push(e);
-    \\    return e;
-    \\  }
-    \\  clearMarks(name) { entries = entries.filter(e => e.entryType !== 'mark' || (name !== undefined && e.name !== String(name))); }
-    \\  clearMeasures(name) { entries = entries.filter(e => e.entryType !== 'measure' || (name !== undefined && e.name !== String(name))); }
-    \\  clearResourceTimings() {}
-    \\  setResourceTimingBufferSize() {}
-    \\  getEntries() { return [navigation].concat(entries).sort((a, b) => a.startTime - b.startTime); }
-    \\  getEntriesByType(type) { return this.getEntries().filter(e => e.entryType === String(type)); }
-    \\  getEntriesByName(name, type) { return this.getEntries().filter(e => e.name === String(name) && (type === undefined || e.entryType === String(type))); }
-    \\  toJSON() { return { timeOrigin, timing: timing.toJSON(), navigation: this.navigation }; }
-    \\}
-    \\Object.setPrototypeOf(Performance.prototype, ETP);
-    \\hidden(G, 'Performance', Performance);
-    \\hidden(G, 'PerformanceEntry', PerformanceEntry);
-    \\hidden(G, 'performance', new Performance());
-    \\// PerformanceObserver: entries are not reported (but observing works).
-    \\class PerformanceObserver {
-    \\  constructor(callback) {
-    \\    if (typeof callback !== 'function') throw new TypeError("Failed to construct 'PerformanceObserver': The callback provided as parameter 1 is not a function.");
-    \\  }
-    \\  observe() {}
-    \\  disconnect() {}
-    \\  takeRecords() { return []; }
-    \\  static get supportedEntryTypes() { return ['mark', 'measure', 'navigation']; }
-    \\}
-    \\hidden(G, 'PerformanceObserver', PerformanceObserver);
     \\
     \\function messageOf(m) {
     \\  return m === undefined ? '' : String(m);
@@ -2419,7 +2319,8 @@ pub let PRELUDE =
     \\      reject(signal.reason);
     \\      return;
     \\    }
-    \\    let done = false, flow = null;
+    \\    let done = false, flow = null, received = 0;
+    \\    const began = ak.now();
     \\    const onAbort = why => {
     \\      const reason = why instanceof Error ? why : signal.reason;
     \\      if (flow !== null) { ak.clearTimer(task); return flow.error(reason); }
@@ -2445,6 +2346,7 @@ pub let PRELUDE =
     \\        const stream = new ReadableStream({ start(c) { flow = c; }, cancel() { ak.clearTimer(task); } });
     \\        settle({ status: part.status, url: part.url, type: part.type.split(';')[0].trim().toLowerCase(), headers: part.headers, stream });
     \\      }
+    \\      received += part.data.length;
     \\      if (part.data.length > 0) flow.enqueue(byteArray(part.data));
     \\    };
     \\    const task = startFetch(req.url, req.method, req.headers, req._body, req.credentials, req.mode, x => {
@@ -2452,6 +2354,7 @@ pub let PRELUDE =
     \\      if (part !== null) return arriving(part);
     \\      const r = fetchTaken(x);
     \\      signal.removeEventListener('abort', onAbort);
+    \\      noteFetched('fetch', req.url, began, r, received, req.mode !== 'no-cors');
     \\      if (flow !== null) {
     \\        if (r.error !== undefined) return flow.error(new TypeError('network error'));
     \\        const rest = r.raw !== undefined ? byteArray(r.raw) : new TextEncoder().encode(r.body);
@@ -3313,8 +3216,11 @@ pub let PRELUDE =
     \\    this._sent = true;
     \\    this._got = null;
     \\    const credentials = this.withCredentials ? 'include' : 'same-origin';
+    \\    const began = ak.now();
     \\    if (!this._async) {
-    \\      this._load(this._url.startsWith('blob:') ? blobResponse(this._url, this._method) : ak.fetch(...fetchArgs(this._url, this._method, this._headers, this._body, credentials, 'cors')));
+    \\      const r = this._url.startsWith('blob:') ? blobResponse(this._url, this._method) : ak.fetch(...fetchArgs(this._url, this._method, this._headers, this._body, credentials, 'cors'));
+    \\      noteFetched('xmlhttprequest', this._url, began, r, 0, true);
+    \\      this._load(r);
     \\      return;
     \\    }
     \\    this._fire('loadstart');
@@ -3323,7 +3229,9 @@ pub let PRELUDE =
     \\      const part = typeof x === 'number' ? ak.fetchPart(x) : null;
     \\      if (part !== null) return this._part(part);
     \\      this._task = 0;
-    \\      this._load(this._whole(fetchTaken(x)));
+    \\      const r = fetchTaken(x);
+    \\      noteFetched('xmlhttprequest', this._url, began, r, this._got === null ? 0 : this._got.length, true);
+    \\      this._load(this._whole(r));
     \\    }, undefined, true);
     \\  }
     \\  _part(part) {

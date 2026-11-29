@@ -5,14 +5,14 @@ import std.mem.AllocError
 import std.mem.Allocator
 import url.Url
 
-fn sheetFetch(alloc: Allocator, doc: *Document, target: *Url, address: *Url, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy) AllocError!?*FetchedSheet {
+fn sheetFetch(alloc: Allocator, doc: *Document, target: *Url, address: *Url, crossorigin: ?[]u8, policy: ?net.ReferrerPolicy, initiator: []u8) AllocError!?*FetchedSheet {
     let mode = sheetMode(crossorigin)
 
     if doc.fetched.find(target.withoutFragment(), mode) |known| {
         return known
     }
 
-    let res = net.request(alloc, target, sheetRequest(address, crossorigin, policy)) catch |e| {
+    let res = timedRequest(sheet_page, initiator, alloc, target, sheetRequest(address, crossorigin, policy)) catch |e| {
         return null
     }
 

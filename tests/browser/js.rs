@@ -469,6 +469,34 @@ fn window_message_arity() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// Resource Timing over the test server: an entry for each subresource
+/// (script, style sheet, images, fetch, XMLHttpRequest), the sizes of a
+/// cross-origin image zeroed without Timing-Allow-Origin, observers
+/// (entryTypes, buffered, takeRecords, disconnect, argument errors) and
+/// the buffer-full event.
+#[test]
+fn resource_timing() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let page = format!("{}/resource-timing/page.html", srv.base);
+    let golden = root().join("browser/tests/resource-timing/page.txt");
+    let out = run(&["dump", "--text", "--js", &page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
 /// Web IDL: a DOM operation called with fewer arguments than it requires
 /// throws a `TypeError` before doing anything (`fetch()` rejects with
 /// one); explicit `undefined` arguments, optional ones and operations
