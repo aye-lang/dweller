@@ -517,6 +517,16 @@ fn worker_navigator() {
     check_worker_page("navigator", false);
 }
 
+/// `Function.prototype.toString` of the window's and a worker's built-in
+/// and prelude functions, classes and getters is the NativeFunction form
+/// (`function fetch() { [native code] }`); functions of the page, a
+/// module script, an inline handler, the worker and `importScripts` keep
+/// their source.
+#[test]
+fn worker_native_function_to_string() {
+    check_worker_page("native-to-string", true);
+}
+
 /// The WorkerGlobalScope members a window also has: crypto's random
 /// values, atob and btoa, DOMException, CustomEvent, reportError,
 /// isSecureContext, performance and structuredClone.

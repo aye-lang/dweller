@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<title>Function.prototype.toString of host functions</title>
+<pre id="out"></pre>
+<div id="handler" onclick="return 1"></div>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+function pageFunction(a) { return a; }
+const pageFetch = function fetch(input) { return window.fetch(input); };
+class PageClass { constructor() { this.x = 1; } }
+const SAMPLE = {
+  Headers,
+  fetch,
+  'document.createElement': document.createElement,
+  'EventTarget.prototype.addEventListener': EventTarget.prototype.addEventListener,
+  Navigator,
+  'get userAgent': Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgent').get,
+  'MessagePort.prototype.postMessage': MessagePort.prototype.postMessage,
+  ReadableStream,
+  setTimeout,
+  'Promise.prototype.then': Promise.prototype.then,
+  'console.log': console.log,
+  pageFunction,
+  pageFetch,
+  PageClass,
+};
+for (const [name, f] of Object.entries(SAMPLE)) log('window', name + ':', String(f));
+log('window onclick native:', /\[native code\]/.test(String(document.getElementById('handler').onclick)));
+const w = new Worker('native-to-string-worker.js');
+w.onmessage = e => {
+  for (const line of e.data) log('worker', line);
+  w.terminate();
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+</script>
+<script type="module">
+function moduleFunction() { return 2; }
+log('module moduleFunction:', String(moduleFunction));
+</script>

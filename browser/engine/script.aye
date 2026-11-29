@@ -708,6 +708,9 @@ fn createScript(p: *mut Page) AllocError!*mut Script {
 }
 
 fn setUp(s: *mut Script) JsError!void {
+    s.it.host_defined = true
+    defer s.it.host_defined = false
+
     try js.installBuiltins(&mut s.it)
     if js.gcStressRequested() {
         s.it.heap.threshold = 1
