@@ -122,6 +122,8 @@ mod window_renderer_list;
 mod window_renderer_limits;
 #[path = "browser/window_renderer_loads.rs"]
 mod window_renderer_loads;
+#[path = "browser/window_renderer_messages.rs"]
+mod window_renderer_messages;
 #[path = "browser/window_renderer_oopif.rs"]
 mod window_renderer_oopif;
 #[path = "browser/window_renderer_oopif_input.rs"]

@@ -16,8 +16,6 @@ fn reportPage(r: *mut TabRenderer) !void {
     if r.staged.on { return }
     if try showWrittenDocument(r) { return }
 
-    try scriptNavigation(r, p)
-
     if !text.eql(p.title, r.title.bytes()) {
         r.title.clear()
         try r.title.append(p.title)
@@ -26,6 +24,7 @@ fn reportPage(r: *mut TabRenderer) !void {
 
     try askHost(r, p)
     try reportHistory(r, p)
+    try scriptNavigation(r, p)
     try reportCaret(r, p)
     try reportFrameFocus(r, p)
     try reportLoadStopped(r, p)
