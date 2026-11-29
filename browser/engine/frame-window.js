@@ -27,12 +27,11 @@ getter('innerWidth', function () { return contentBox(this, 'clientWidth', 'paddi
 getter('innerHeight', function () { return contentBox(this, 'clientHeight', 'paddingTop', 'paddingBottom'); });
 ak.defineHandlers(P, Object.getOwnPropertyNames(G).filter(k => k.startsWith('on')).map(k => k.slice(2)));
 
-ak.standInMessage = (w, message) => {
-  const data = G.structuredClone(message);
-
+ak.standInMessage = (w, data) => {
   ak.setTimer(() => {
-    const ev = new G.MessageEvent('message', { data, origin: G.origin, source: G });
+    const ev = new G.MessageEvent('message', { origin: G.origin, source: G });
 
+    ev.data = data;
     ev.isTrusted = true;
     w.dispatchEvent(ev);
   }, 0, false, [], false);

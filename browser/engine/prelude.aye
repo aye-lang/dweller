@@ -1683,14 +1683,6 @@ pub let PRELUDE =
     \\});
     \\getter(G, 'opener', function () { return ak.openerWindow(); }, function (v) { if (v === null) ak.dropOpener(); });
     \\hidden(G, 'close', function close() { ak.closeWindow(); });
-    \\function cloneData(data) {
-    \\  if (data === undefined) return undefined;
-    \\  try {
-    \\    return JSON.stringify(data);
-    \\  } catch (e) {
-    \\    throw new DOMException("Failed to execute 'postMessage' on 'Window': " + (e && e.message), 'DataCloneError');
-    \\  }
-    \\}
     \\function targetOrigin(o) {
     \\  if (o !== null && typeof o === 'object') o = o.targetOrigin;
     \\  return o === undefined ? '/' : String(o);
@@ -1698,22 +1690,9 @@ pub let PRELUDE =
     \\function transferList(o, list) {
     \\  return o !== null && typeof o === 'object' ? o.transfer : list;
     \\}
-    \\// A message from another page of the tab (window.postMessage to this
-    \\// window itself is below, with MessageChannel).
-    \\ak.setMessageHandler(function hostMessage(json, origin, source, ports, port) {
-    \\  if (ports || port) return ak.localMessage(json, origin, source, ports, port);
-    \\  let data;
-    \\  if (json !== undefined) {
-    \\    try {
-    \\      data = JSON.parse(json);
-    \\    } catch (e) {
-    \\      data = null;
-    \\    }
-    \\  }
-    \\  ak.messageEvent(data, origin, source);
-    \\});
     \\ak.messageEvent = function (data, origin, source, ports) {
-    \\  const ev = new G.MessageEvent('message', { data, origin, source, ports: ports || [] });
+    \\  const ev = new G.MessageEvent('message', { origin, source, ports: ports || [] });
+    \\  ev.data = data;
     \\  ev.isTrusted = true;
     \\  dispatch(G, ev);
     \\};
@@ -1723,8 +1702,7 @@ pub let PRELUDE =
     \\hidden(WindowP, 'postMessage', function postMessage(message, origin) {
     \\  const transfer = transferList(origin, arguments[2]);
     \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), transfer);
-    \\  if (ak.hasPorts(transfer)) return ak.localPost(this, message, targetOrigin(origin), transfer);
-    \\  if (ak.postMessage(this, cloneData(message), targetOrigin(origin), '', 0)) ak.standInMessage(this, message);
+    \\  ak.localPost(this, message, targetOrigin(origin), transfer);
     \\});
     \\getter(WindowP, 'parent', function () { return ak.winParent(this); });
     \\getter(WindowP, 'top', function () { return ak.winTop(this); });
@@ -3742,11 +3720,12 @@ pub let PRELUDE =
     \\hidden(G, 'BroadcastChannel', BroadcastChannel);
     \\hidden(G, 'postMessage', function postMessage(data, origin) {
     \\  const from = ak.urlPart('origin');
-    \\  const ports = Array.from(G.__wire.transferOf(transferList(origin, arguments[2]))).filter(p => p instanceof MessagePort);
-    \\  ak.setTimer(() => {
-    \\    const ev = new MessageEvent('message', { data, origin: from, source: G, ports });
-    \\    dispatch(G, ev);
-    \\  }, 0, false, [], false);
+    \\  const list = Array.from(G.__wire.transferOf(transferList(origin, arguments[2])));
+    \\  const ports = list.filter(p => p instanceof MessagePort);
+    \\  const sent = G.__wire.encode(data, list, p => ports.indexOf(p));
+    \\  const copy = G.__wire.decode(sent.json, sent.buffers.map(b => b.slice(0)), ports);
+    \\  G.__wire.detach(sent.moved);
+    \\  ak.setTimer(() => ak.messageEvent(copy, from, G, ports), 0, false, [], false);
     \\});
     \\getter(G, 'onmessage', function () { return handlerOf(G, 'message'); }, function (v) { setHandler(G, 'message', v); });
     \\

@@ -13,9 +13,9 @@
 // called (that document's events fire in its own engine), and they cannot
 // be moved into another document.
 //
-// postMessage copies the data as JSON and queues a task at the target
-// page: a `message` event at its window with `data`, `origin` and
-// `source`. Origins are the URL's scheme, host and port; `file:` pages
+// postMessage queues a task at the target page with the structured
+// serialization of the data (workers/wire.js) and the buffers it staged:
+// a `message` event at its window with `data`, `origin` and `source`. Origins are the URL's scheme, host and port; `file:` pages
 // share one origin; about:srcdoc and about:blank documents have their
 // parent's; a sandboxed frame without `allow-same-origin` has one of its
 // own.
@@ -427,6 +427,7 @@ fn akDocumentWindow(it: *mut Interp, a: Args) JsError!Value {
 // ("*": any; "/": the sender's). local-window-ports.js reads `ports`, `port`.
 fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
     let s = scriptOf(it)
+    defer s.remote_staged.clear()
     let target = (try argWindow(it, a)) orelse return Value.Undefined
     let want = try it.builder()
     defer it.release(want)
@@ -470,21 +471,26 @@ fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
     defer it.release(ports)
     try argText(it, a, 3, ports)
     let port = try it.toNumber(it.arg(a, 4))
-    queueMessage(ts, data, origin.bytes(), s.page, ports.bytes(), port) catch |e| {
+    queueMessage(ts, data, origin.bytes(), s.page, ports.bytes(), port, s.remote_staged.bytes()) catch |e| {
         return JsError.OutOfMemory
     }
     return stand_in
 }
 
-// A task of `ts`'s page: the prelude's hostMessage(data, origin, source,
-// ports, port). `data`, `origin` and `ports` must not be in `ts`'s heap.
-fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page, ports: []u8, port: f64) JsError!void {
+// A task of `ts`'s page: localMessage(data, origin, source, id, ports, port),
+// `buffers` in its inbox under `id`; none of them may be in `ts`'s heap.
+fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page, ports: []u8, port: f64, buffers: []u8) JsError!void {
     let it = &mut ts.it
     local_messages += 1
     let base = it.stack.len()
     defer it.truncate(base)
     let arr = try it.newArray(0)
     try it.push(js.objVal(arr))
+    tick(ts)
+    let id = ts.next_timer
+    let blob = try ts.alloc.alloc(0 as u8, buffers.len)
+    std.mem.copy(blob, buffers)
+    try ts.remote_inbox.append(RemoteBuffers { id: id, blob: blob })
     try it.heap.pushElem(arr, it.roots.items()[ts.on_message])
     if data |bytes| {
         let v = try it.newString(bytes)
@@ -496,12 +502,11 @@ fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page, por
     try it.heap.pushElem(arr, o)
     let src = try windowValue(ts, from)
     try it.heap.pushElem(arr, src)
+    try it.heap.pushElem(arr, js.numVal(id as f64))
     let keys = try it.newString(ports)
     try it.heap.pushElem(arr, keys)
     try it.heap.pushElem(arr, js.numVal(port))
     let root = try it.addRoot(js.objVal(arr))
-    tick(ts)
-    let id = ts.next_timer
     ts.next_timer += 1
     try ts.timers.append(Timer { id: id, due: ts.now, interval: 0.0, repeat: false, raf: false, root: root, seq: ts.seq })
     ts.seq += 1

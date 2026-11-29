@@ -39,6 +39,7 @@
         if (!list.includes(v)) fail(v);
         return { t: 'C', id, p: v._placeholder || 0, w: v.width, h: v.height };
       }
+      if (typeof G.ImageData === 'function' && v instanceof G.ImageData) return { t: 'I', id, d: enc(v.data), w: v.width, h: v.height };
       if (typeof G.Blob === 'function' && v instanceof G.Blob) return { t: 'b', id, y: v.type, f: v instanceof G.File ? [v.name, v.lastModified] : null, b: enc(v._array().buffer) };
       if (v instanceof ArrayBuffer) {
         buffers.push(v);
@@ -76,6 +77,7 @@
         case 'B': return made[x.id] = buffers[x.i];
         case 'P': return made[x.id] = ports[x.i];
         case 'V': return made[x.id] = new G[x.c](dec(x.b), x.o, x.n);
+        case 'I': return made[x.id] = new G.ImageData(dec(x.d), x.w, x.h);
         case 'C': out = made[x.id] = new G.OffscreenCanvas(x.w, x.h); out._placeholder = x.p; return out;
         case 'w': return made[x.id] = Object(dec(x.v));
         case 'o': out = made[x.id] = {}; for (const [k, v] of x.p) out[k] = dec(v); return out;
@@ -84,10 +86,13 @@
     }
     return dec(JSON.parse(json));
   }
+  function detach(moved) {
+    for (const b of moved) if (b instanceof ArrayBuffer) b.transfer(); else if (!isPort(b)) Object.defineProperty(b, 'detached', { value: true });
+  }
   function send(host, value, transfer) {
     const w = encode(value, transfer, host.port);
     for (const b of w.buffers) host.stage(b);
-    for (const b of w.moved) if (b instanceof ArrayBuffer) b.transfer(); else if (!isPort(b)) Object.defineProperty(b, 'detached', { value: true });
+    detach(w.moved);
     return w.json;
   }
   function receive(host, json, n, ports) {
@@ -104,5 +109,5 @@
     if (Array.isArray(t) || typeof t[Symbol.iterator] === 'function') return t;
     return t.transfer || [];
   }
-  Object.defineProperty(G, '__wire', { value: { send, receive, transferOf, encode, decode }, configurable: true });
+  Object.defineProperty(G, '__wire', { value: { send, receive, transferOf, encode, decode, detach }, configurable: true });
 })(globalThis);
