@@ -1,5 +1,7 @@
 fn gcOnAllocation(it: *mut Interp) {
-    if it.heap.marking {
+    let over_bytes = it.heap.bytes_since_gc >= it.heap.bytes_threshold
+
+    if it.heap.marking && !over_bytes {
         return markStep(it)
     }
 
@@ -9,11 +11,11 @@ fn gcOnAllocation(it: *mut Interp) {
 
     let over_limit = it.heap.live_bytes + it.heap.bytes_since_gc > it.heap.limit_bytes
 
-    if it.heap.since_gc < it.heap.threshold && (!over_limit || it.heap.out_of_memory) {
+    if it.heap.since_gc < it.heap.threshold && !over_bytes && (!over_limit || it.heap.out_of_memory) {
         return
     }
 
-    if it.gc_incremental && !over_limit && it.heap.threshold > 1 {
+    if it.gc_incremental && !over_limit && !over_bytes && it.heap.threshold > 1 {
         return startMarking(it)
     }
 

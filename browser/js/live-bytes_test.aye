@@ -1,4 +1,5 @@
 let OWNED = "var s = 'x'.repeat(100000); var arr = new Array(50000).fill(0); var buf = new ArrayBuffer(200000)"
+let BIG_DEAD_BUFFERS = "var kept = Array.from({ length: 100000 }, () => ({})), b = 'x'.repeat(1 << 12), s, t; for (let i = 0; i < 400; i++) { s = b.repeat(256); t = new Uint8Array(1 << 20) }"
 
 fn terminates(it: *mut Interp, src: []u8) bool {
     _ = it.evalScript(src) catch |e| {
@@ -28,6 +29,21 @@ test "the heap counts the bytes of strings, arrays and array buffers" {
 
     @expect(it.heap.live_bytes < empty + 100000)
     @expect(!it.heap.out_of_memory)
+}
+
+test "big dead strings and array buffers start a collection by their bytes" {
+    var it = try Interp.create(@testAllocator())
+    defer it.deinit()
+    try installBuiltins(&mut it)
+
+    _ = try it.evalScript(BIG_DEAD_BUFFERS)
+
+    @expect(it.heap.bytes_since_gc < 128 << 20)
+    @expect(!it.heap.out_of_memory)
+
+    _ = try it.evalScript("for (let i = 0; i < 40; i++) t = new Uint8Array(16 << 20)")
+
+    @expect(it.heap.bytes_threshold < 128 << 20)
 }
 
 test "a heap past its limit after a collection ends the script" {
