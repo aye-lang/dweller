@@ -1961,9 +1961,8 @@ pub struct Interp {
         if self.heap.str(a).ascii || self.heap.str(b).ascii {
             return false
         }
-        let x = self.heap.bytes(a)
-        let y = self.heap.bytes(b)
-        return x.len >= 3 && y.len >= 3 && x[x.len - 3] == 0xED && x[x.len - 2] >= 0xA0 && x[x.len - 2] <= 0xAF && y[0] == 0xED && y[1] >= 0xB0
+        let n = self.heap.byteLen(a)
+        return n >= 3 && self.heap.byteLen(b) >= 3 && ropeByte(&self.heap, a, n - 3) == 0xED && (ropeByte(&self.heap, a, n - 2) & 0xF0) == 0xA0 && ropeByte(&self.heap, b, 0) == 0xED && ropeByte(&self.heap, b, 1) >= 0xB0
     }
 
     // a < b (or b < a with `swap`); undefined (NaN) is false.
