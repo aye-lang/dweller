@@ -438,6 +438,38 @@ fn window_message_structured_clone() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// `postMessage()` with no arguments on the window itself, another
+/// window, a `MessagePort` and a `BroadcastChannel` throws a `TypeError`
+/// (Web IDL: the message is required) and sends nothing; a buffer and a
+/// port around it are untouched, and `postMessage(undefined)` still
+/// delivers `undefined`.
+#[test]
+fn window_message_arity() {
+    let page = "browser/tests/frames/post_message_arity.html";
+    let golden = root().join("browser/tests/frames/post_message_arity.txt");
+    let out = run(&["dump", "--text", "--js", page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
+/// `postMessage()` with no arguments on a `Worker`, on the worker's
+/// global and on a worker `MessagePort` throws a `TypeError` and sends
+/// nothing; the worker and the port still deliver what comes next.
+#[test]
+fn worker_message_arity() {
+    check_worker_page("arity", false);
+}
+
 /// Events the browser fires inside a worker (`message` on the global and
 /// on a `MessagePort`, `error`) are trusted `MessageEvent`s and
 /// `ErrorEvent`s; events a script makes or dispatches are not, and a

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<title>Messages: postMessage with no arguments throws a TypeError and sends nothing</title>
+<pre id="out"></pre>
+<iframe id="f" srcdoc="<script>onmessage = e => parent.postMessage('frame got ' + e.data, '*');</script>"></iframe>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+function bare(name, target) {
+  try {
+    target.postMessage();
+    log(name, 'sent');
+  } catch (e) {
+    log(name, e instanceof TypeError, e.message);
+  }
+}
+const frame = document.getElementById('f').contentWindow;
+const channel = new MessageChannel();
+const buf = new ArrayBuffer(8);
+addEventListener('message', e => log(e.source === frame ? 'parent got' : 'self got', String(e.data)));
+channel.port2.onmessage = e => log('port got', String(e.data));
+addEventListener('load', () => {
+  bare('Window self', window);
+  bare('Window frame', frame);
+  bare('MessagePort', channel.port1);
+  bare('BroadcastChannel', new BroadcastChannel('arity'));
+  setTimeout(() => setTimeout(undefinedSent, 20), 20);
+});
+function undefinedSent() {
+  log('buffer', buf.byteLength);
+  window.postMessage(undefined);
+  frame.postMessage(undefined);
+  channel.port1.postMessage(undefined);
+  setTimeout(() => setTimeout(() => log('done'), 20), 20);
+}
+</script>

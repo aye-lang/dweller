@@ -1700,6 +1700,7 @@ pub let PRELUDE =
     \\getter(WindowP, 'document', function () { return ak.winDocument(this); });
     \\getter(WindowP, 'origin', function () { return ak.winOrigin(this); });
     \\hidden(WindowP, 'postMessage', function postMessage(message, origin) {
+    \\  if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Window': 1 argument required, but only 0 present.");
     \\  const transfer = transferList(origin, arguments[2]);
     \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), transfer);
     \\  ak.localPost(this, message, targetOrigin(origin), transfer);
@@ -3683,6 +3684,7 @@ pub let PRELUDE =
     \\  get onmessage() { return this._onmessage; }
     \\  set onmessage(f) { this._onmessage = typeof f === 'function' ? f : null; }
     \\  postMessage(data) {
+    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'MessagePort': 1 argument required, but only 0 present.");
     \\    const to = this._other;
     \\    if (this._remote && !this._closed) return this._remote.send(this, data);
     \\    if (!to || this._closed) return;
@@ -3691,7 +3693,8 @@ pub let PRELUDE =
     \\    }, 0, false, [], false);
     \\  }
     \\  _deliver(data) {
-    \\    const ev = new MessageEvent('message', { data });
+    \\    const ev = new MessageEvent('message');
+    \\    ev.data = data;
     \\    if (this._onmessage) callListener(this._onmessage, this, ev, false);
     \\    this.dispatchEvent(ev);
     \\  }
@@ -3714,11 +3717,14 @@ pub let PRELUDE =
     \\    this.name = String(name);
     \\    this.onmessage = null;
     \\  }
-    \\  postMessage() {}
+    \\  postMessage(message) {
+    \\    if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'BroadcastChannel': 1 argument required, but only 0 present.");
+    \\  }
     \\  close() {}
     \\}
     \\hidden(G, 'BroadcastChannel', BroadcastChannel);
     \\hidden(G, 'postMessage', function postMessage(data, origin) {
+    \\  if (arguments.length === 0) throw new TypeError("Failed to execute 'postMessage' on 'Window': 1 argument required, but only 0 present.");
     \\  const from = ak.urlPart('origin');
     \\  const list = Array.from(G.__wire.transferOf(transferList(origin, arguments[2])));
     \\  const ports = list.filter(p => p instanceof MessagePort);
