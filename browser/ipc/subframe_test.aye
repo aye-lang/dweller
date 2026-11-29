@@ -55,3 +55,24 @@ test "a subframe clipped outside its own rect, off the pixel grid or empty is ba
     off.width = 0
     @expect(badSubframe(off))
 }
+
+test "a subframe past the largest size or name is bad, one at them is not" {
+    var name = text.Builder.init(@testAllocator())
+    defer name.deinit()
+    var at = Subframe { key: 1, x: 0.0, y: 0.0, width: MAX_SUBFRAME_PX, height: MAX_SUBFRAME_PX, clip: [4]u32{0, 0, 0, 0}, url: "http://b.test/" }
+
+    for k in 0..MAX_SUBFRAME_NAME { try name.appendByte('x') }
+
+    at.name = name.bytes()
+    @expect(!badSubframe(at))
+
+    var past = at
+
+    past.height = MAX_SUBFRAME_PX + 1
+    @expect(badSubframe(past))
+
+    try name.appendByte('x')
+    past = at
+    past.name = name.bytes()
+    @expect(badSubframe(past))
+}

@@ -2,8 +2,6 @@ import ipc
 import std.list.List
 import std.mem.AllocError
 
-let MAX_CHILD_FRAMES: usize = 16
-
 // chromium: content/browser/renderer_host/render_frame_proxy_host.cc (SynchronizeVisualProperties, Detach)
 fn takeSubframes(tp: *mut TabProcess, frames: []u8) AllocError![]u8 {
     var said = List(ipc.Subframe).init(tp.url.alloc)
@@ -13,7 +11,7 @@ fn takeSubframes(tp: *mut TabProcess, frames: []u8) AllocError![]u8 {
     while r.at < frames.len {
         let s = ipc.readSubframe(&mut r) catch return "bad subframes"
 
-        if said.len() >= MAX_CHILD_FRAMES || ipc.badSubframe(s) || saidKey(said.items(), s.key) { return "bad subframes" }
+        if said.len() >= ipc.MAX_SUBFRAMES || ipc.badSubframe(s) || saidKey(said.items(), s.key) { return "bad subframes" }
 
         try said.append(s)
     }
