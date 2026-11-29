@@ -7,10 +7,8 @@ fn boxlessFrames(p: *mut Page, keys: *mut List(u32)) AllocError!void {
 
         if !f.page.remote {
             try boxlessFrames(f.page, keys)
-        } else if !f.page.remote_loaded {
-            let at = frameRect(p, k) orelse FrameRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-
-            if at.w <= 0.0 || at.h <= 0.0 { try keys.append(f.page.id) }
+        } else if !f.page.remote_loaded && frameRect(p, k) == null {
+            try keys.append(f.page.id)
         }
     }
 }

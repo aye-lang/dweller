@@ -218,6 +218,31 @@ fn window_renderer_oopif_site_effects() {
     }
 }
 
+/// A cross-site frame of 0×0 under `visibility: hidden` (as Cloudflare
+/// Turnstile makes its challenge frame) still runs in a renderer of its
+/// own: its `postMessage` reaches the parent, which then gives the frame
+/// a real size, and the window shows it as the in-process window does.
+#[test]
+fn window_renderer_oopif_site_zero_size() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let golden = scratch().join("oopif_site_zero_in_process.png");
+    let shot = scratch().join("oopif_site_zero.png");
+    let child = srv.base.replace("127.0.0.1", "localhost");
+    run_site(&srv.base, "oopif-zero.html", "", &golden, "loaded renderer:title:ready frame frame");
+    let state = run_site(&srv.base, "oopif-zero.html", "site", &shot, "renderer:loaded renderer:title:ready renderer:child frame");
+    assert_eq!(title_of(line(&state, "renderer ")), format!("Parent {child} ready"), "{state}");
+    let children = kids(&state);
+    assert!(children.len() == 1 && children[0].contains(" frame 200 100 ") && children[0].ends_with(" title Child localhost?zero"), "{state}");
+    assert!(std::fs::read(&shot).unwrap() == std::fs::read(&golden).unwrap(), "{} differs from the in-process window {}", shot.display(), golden.display());
+}
+
 fn title_of(line: &str) -> &str {
     line.split_once(" title ").map(|(_, t)| t).unwrap_or("")
 }
