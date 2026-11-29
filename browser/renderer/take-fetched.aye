@@ -1,15 +1,17 @@
 import ipc
+import net
 import std.mem.AllocError
 
 fn takeFetched(r: *mut TabRenderer, m: ipc.Message, nav: bool, href: []u8, f: *mut Fetched) AllocError!bool {
     match m {
-        .FetchHead { id, doc, status, tainted, mime, charset, url, headers } => {
+        .FetchHead { id, doc, status, tainted, delivery, mime, charset, url, headers } => {
             try f.mime.append(mime)
             try f.charset.append(charset)
             try f.url.append(url)
             try f.headers.append(headers)
             f.status = status as i64
             f.tainted = tainted != 0
+            f.delivery = net.codedDelivery(delivery)
 
             if nav {
                 r.docs.clear()

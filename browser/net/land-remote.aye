@@ -1,10 +1,14 @@
-pub fn landRemote(wire: u32, res: Response) {
+pub fn landRemote(wire: u32, arrived: Response) {
     let rl = remote_loader orelse return
     let l = remoteByWire(rl, wire) orelse {
-        res.deinit(rl.alloc)
+        arrived.deinit(rl.alloc)
 
         return
     }
+
+    var res = arrived
+
+    res.prefetched = Prefetched { began_ns: l.began_ns, ended_ns: aye_std_monotonic_ns(), delivery: arrived.delivery }
 
     l.state = LoadState.Done
 

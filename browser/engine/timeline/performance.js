@@ -7,7 +7,7 @@ delete G.__performanceEntries;
 
 const timeOrigin = Date.now() - ak.now();
 const nav = {
-  name: '', entryType: 'navigation', startTime: 0, duration: 0, initiatorType: 'navigation', nextHopProtocol: '',
+  name: '', entryType: 'navigation', startTime: 0, duration: 0, initiatorType: 'navigation', deliveryType: '', nextHopProtocol: '',
   workerStart: 0, redirectStart: 0, redirectEnd: 0, fetchStart: 0, domainLookupStart: 0, domainLookupEnd: 0, connectStart: 0,
   connectEnd: 0, secureConnectionStart: 0, requestStart: 0, responseStart: 0, responseEnd: 0, transferSize: 0, encodedBodySize: 0,
   decodedBodySize: 0, responseStatus: 0, serverTiming: [], unloadEventStart: 0, unloadEventEnd: 0, domInteractive: 0,

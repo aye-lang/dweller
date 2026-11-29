@@ -297,6 +297,7 @@ pub struct Script {
     now: f64
     start_ms: u64
     real: bool
+    marks: ClockMarks = ClockMarks {}
     task_began: u64 = 0
     hang_at: u64 = 0
     vsync: bool = false
@@ -1573,6 +1574,7 @@ fn tick(s: *mut Script) {
     let ms = (done - s.ticked) / STEPS_PER_MS
     s.now += ms as f64
     s.ticked += ms * STEPS_PER_MS
+    s.marks.note(s.now)
 }
 
 // The timer due first (by time, then by order of scheduling), if it is

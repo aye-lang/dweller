@@ -24,6 +24,12 @@ function encodedSize(r) {
   return length > 0 ? length : 0;
 }
 
+function transferSize(r, encoded) {
+  if (r.status === 0 || r.delivery === 'cache') return 0;
+
+  return r.delivery === 'revalidated' ? 300 : encoded + 300;
+}
+
 function entryOf(r) {
   const allowed = timingAllowed(r);
   const encoded = allowed ? encodedSize(r) : 0;
@@ -32,8 +38,9 @@ function entryOf(r) {
     name: r.name, entryType: 'resource', startTime: r.startTime, duration: r.responseEnd - r.startTime,
     initiatorType: r.initiatorType, nextHopProtocol: '', workerStart: 0, redirectStart: 0, redirectEnd: 0, fetchStart: r.startTime,
     domainLookupStart: 0, domainLookupEnd: 0, connectStart: 0, connectEnd: 0, secureConnectionStart: 0, requestStart: 0,
-    responseStart: 0, responseEnd: r.responseEnd, transferSize: allowed ? encoded + 300 : 0, encodedBodySize: encoded,
+    responseStart: 0, responseEnd: r.responseEnd, transferSize: allowed ? transferSize(r, encoded) : 0, encodedBodySize: encoded,
     decodedBodySize: allowed ? r.size : 0, responseStatus: allowed || r.cors ? r.status : 0, serverTiming: [],
+    deliveryType: allowed && r.delivery === 'cache' ? 'cache' : '',
   });
 }
 

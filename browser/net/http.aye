@@ -181,7 +181,7 @@ fn containsIgnoreCase(s: []u8, word: []u8) bool {
 }
 
 fn fetchHttp(alloc: Allocator, target: *Url, req: Request) FetchError!Response {
-    let cacheable = req.body == null && req.kind != Kind.Document && req.kind != Kind.Other && req.kind != Kind.Audio && req.kind != Kind.Video
+    let cacheable = req.body == null && req.kind != Kind.Document && (req.kind != Kind.Other || req.prefetch) && req.kind != Kind.Audio && req.kind != Kind.Video
     if session |s| {
         let key = try cacheKey(alloc, req, target.withoutFragment())
         defer alloc.free(key)
@@ -210,7 +210,9 @@ fn fetchHttp(alloc: Allocator, target: *Url, req: Request) FetchError!Response {
                 if validators != null && res.status == 304 && refreshEntry(&mut s.cache, key, res.headers_raw) {
                     res.deinit(alloc)
                     if try s.cache.lookup(alloc, key) |hit| {
-                        return hit
+                        var revalidated = hit
+                        revalidated.delivery = Delivery.Revalidated
+                        return revalidated
                     }
                     return FetchError.Network
                 }

@@ -89,6 +89,9 @@
 #                    an ETag), plain (none). A matching If-None-Match
 #                    gets 304. Each request is logged ("cached MODE
 #                    200" or "... 304", see /log).
+#   /cached-file/MODE/NAME  the file NAME (as /tao/NAME) with the cache
+#                    headers of MODE (as /cached/); a matching
+#                    If-None-Match gets 304 (logged as /cached/)
 #   /ordered/NAME      an empty response after 50 ms, typed by NAME's
 #                    extension; /order lists the NAMEs in the order the
 #                    requests arrived, /order-at with the ms since the
@@ -442,6 +445,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             else:
                 LOG.append("cached %s 200\n" % mode)
                 self.reply(200, headers, (".%s { color: rgb(1, 2, 3) }" % mode).encode())
+        elif path.startswith("/cached-file/"):
+            mode, _, name = path[len("/cached-file/"):].partition("/")
+            if self.headers.get("If-None-Match") == CACHED_TAG:
+                LOG.append("cached-file %s %s 304\n" % (mode, name))
+                self.reply(304, CACHED[mode])
+            else:
+                LOG.append("cached-file %s %s 200\n" % (mode, name))
+                self.reply_file(name, CACHED[mode])
         elif path.startswith("/ordered/"):
             name = path[len("/ordered/"):]
             ORDER.append(name)
