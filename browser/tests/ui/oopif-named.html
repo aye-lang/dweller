@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<title>P</title>
+<body style="margin: 0">
+<script>
+const host = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+const child = 'http://' + host + ':' + location.port + '/ui/oopif-named-child.html';
+const said = [];
+const frame = (name) => {
+  const f = document.createElement('iframe');
+  f.name = name;
+  f.src = child;
+  f.style.cssText = 'display: block; width: 200px; height: 100px; border: 0';
+  document.body.appendChild(f);
+  return f;
+};
+addEventListener('message', (e) => {
+  if (e.data === 'ready') return frame('c-x');
+  said.push(e.data);
+  if (said.length === 3) document.title = 'P ' + said.sort().join(',') + ' done';
+});
+frame('a-x');
+</script>

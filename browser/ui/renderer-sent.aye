@@ -44,6 +44,7 @@ fn rendererSent(slot: *mut TabSlot, tp: *mut TabProcess, got: ipc.Got) AllocErro
         .Fetch { .. }, .FetchCancel { .. }, .CookieGet { .. }, .CookieSet { .. }, .ClipboardWrite { .. }, .ClipboardRead, .Dialog { .. }, .Storage { .. }, .Idb { .. } => return rendererSentAsks(slot, tp, got)
         .DownloadHint { url: hinted, name } => return hintDownload(tp, hinted, name)
         .PermissionGet { .. }, .PermissionAsk { .. } => return permissionSent(tp, got.frame, got.message)
+        .FrameChild { .. } => return frameChildSent(tp, got.frame, got.message)
         .DecoderOpen { .. }, .DecoderData { .. }, .DecoderClose { .. } => return tabDecoderSent(tp, got.frame, got.message)
         .ChooseFiles { .. }, .Printed { .. }, .PrintedEnd { .. }, .PrintAsk, .CaretRect { .. } => return featUiSent(tp, got.message)
         .SocketOpen { .. }, .SocketSend { .. }, .SocketClose { .. } => {

@@ -36,6 +36,20 @@ fn putProxyPayload(out: *mut text.Builder, m: Message) AllocError!void {
             try putBytes(out, url)
         }
 
+        .FrameChild { frame, page, index, name } => {
+            let numbers = [3]u32{frame, page, index}
+
+            for v in numbers { try putU32(out, v) }
+
+            try putBytes(out, name)
+        }
+
+        .FrameChildReply { found, tab, count } => {
+            let numbers = [3]u32{found, tab, count}
+
+            for v in numbers { try putU32(out, v) }
+        }
+
         _ => {}
     }
 }

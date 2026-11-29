@@ -1,0 +1,15 @@
+import engine
+import ipc
+
+fn frameChildRemote(to: engine.RemoteRoute, index: u32, name: []u8) engine.RemoteChild {
+    let r = windows_renderer orelse return engine.RemoteChild {}
+
+    send(r.alloc, r.conn, r.tab, ipc.Message.FrameChild { frame: to.frame, page: to.page, index: index, name: name }) catch return engine.RemoteChild {}
+
+    let got = awaitReply(r) orelse return engine.RemoteChild {}
+
+    return match got {
+        .FrameChildReply { found, tab, count } => engine.RemoteChild { found: found == 1, mine: tab == r.tab, tab: tab, count: count }
+        _ => engine.RemoteChild {}
+    }
+}

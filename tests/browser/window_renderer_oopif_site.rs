@@ -381,3 +381,28 @@ fn window_renderer_oopif_site_late_fonts() {
     assert!(err.starts_with("sandbox-probe home="), "{err}");
     assert!(std::fs::read(&shot).unwrap() == std::fs::read(&golden).unwrap(), "with Landlock: {} differs from {}", shot.display(), golden.display());
 }
+
+/// A `127.0.0.1` page frames two `localhost` pages named `a-x` and `c-x`,
+/// each in a renderer of its own, as reCAPTCHA's anchor and challenge
+/// frames sit in a page of another site. From `c-x`, the parent (a window
+/// of another renderer) has `length` 2, `frames['a-x']` is `frames[0]`, an
+/// unknown name is undefined, and `postMessage` through either reaches
+/// `a-x` with `c-x`'s origin.
+#[test]
+fn window_renderer_oopif_site_named_frames() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let child = srv.base.replace("127.0.0.1", "localhost");
+    let page = format!("{}/ui/oopif-named.html", srv.base);
+    let (state, err) = run_state(&page, "site", "renderer:loaded renderer:child renderer:title:done frame", "");
+    assert!(err.is_empty(), "{err}");
+    assert_eq!(kids(&state).len(), 2, "{state}");
+    let want = format!("P a-x got hi from {child},a-x got zero from {child},c-x length 2 nope undefined same true sent done");
+    assert_eq!(title_of(line(&state, "renderer ")), want, "{state}");
+}
