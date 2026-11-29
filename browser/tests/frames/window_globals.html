@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<title>Frame window globals</title>
+<body>
+<script>
+window.leak = 1;
+const frame = document.createElement('iframe');
+frame.style.display = 'none';
+document.body.appendChild(frame);
+const w = frame.contentWindow;
+const show = (label, value) => {
+  let shown;
+  try { shown = value(); } catch (e) { shown = e.name; }
+  document.body.appendChild(document.createElement('p')).textContent = label + ': ' + shown;
+};
+show('typeof JSON', () => typeof w.JSON);
+show('JSON.parse', () => w.JSON.parse('{"a":1}').a);
+show('typeof Math.max', () => typeof w.Math.max);
+show('typeof Reflect', () => typeof w.Reflect);
+show('typeof setTimeout', () => typeof w.setTimeout);
+show('typeof parseInt', () => typeof w.parseInt);
+show('NaN', () => Number.isNaN(w.NaN));
+show('globalThis is the frame window', () => w.globalThis === w);
+show('own document', () => w.document !== document);
+show('parent is the window', () => w.parent === window);
+show('page global', () => typeof w.leak);
+show('timer', () => w.setTimeout(() => show('timer fired', () => true), 0) > 0);
+</script>
