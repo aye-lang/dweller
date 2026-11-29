@@ -81,6 +81,8 @@
 #   /acao/NAME       the file NAME (as /slow/NAME, at once) with
 #                    Access-Control-Allow-Origin: the request's Origin (or
 #                    *) and Access-Control-Allow-Credentials: true
+#   /tao/NAME        the file NAME with Timing-Allow-Origin listing
+#                    http://example.com and http://127.0.0.1:PORT
 #   /cached/MODE/NAME  a style sheet `.MODE { color: rgb(1, 2, 3) }` with
 #                    the cache headers of MODE: fresh (max-age=3600),
 #                    etag (max-age=0 and an ETag), nocache (no-cache and
@@ -470,6 +472,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif path.startswith("/acao/"):
             origin = self.headers.get("Origin", "*")
             self.reply_file(path[len("/acao/"):], [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Credentials", "true")])
+        elif path.startswith("/tao/"):
+            port = self.server.server_address[1]
+            self.reply_file(path[len("/tao/"):], [("Timing-Allow-Origin", f"http://example.com, http://127.0.0.1:{port}")])
         elif path.startswith("/logged-acao/"):
             LOG.append("GET %s origin=%s cookie=%s\n" % (path, self.headers.get("Origin", ""), self.headers.get("Cookie", "")))
             origin = self.headers.get("Origin", "*")

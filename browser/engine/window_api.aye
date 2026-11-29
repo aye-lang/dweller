@@ -132,6 +132,8 @@ fn installWindow(s: *mut Script) JsError!void {
     try defMethod(it, o, "styleBlocked", 1, akStyleBlocked)
     try defMethod(it, o, "linkLoad", 2, akLinkLoad)
     try defMethod(it, o, "linkStart", 1, akLinkStart)
+    try defMethod(it, o, "takeResources", 0, akTakeResources)
+    try defMethod(it, o, "watchResources", 1, akWatchResources)
     try defMethod(it, o, "cspRefused", 1, akCspRefused)
     try defMethod(it, o, "eventStream", 4, akEventStream)
     try installFrames(s, o)
@@ -780,6 +782,7 @@ fn responseFields(it: *mut Interp, r: u32, res: *net.Response, href: []u8) JsErr
     let body = try encoding.toUtf8(it.alloc, res.body, encoding.sniff(res.body, res.charset))
     defer it.alloc.free(body)
     try it.defineOwn(r, try it.intern("status"), js.numVal(res.status as f64), js.F_DEFAULT)
+    try it.defineOwn(r, try it.intern("size"), js.numVal(res.body.len as f64), js.F_DEFAULT)
     if res.url.len > 0 {
         try setField(it, r, "url", res.url)
     } else {

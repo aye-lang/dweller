@@ -1,0 +1,16 @@
+import js
+import js.Args
+import js.Interp
+import js.JsError
+import js.Value
+
+fn akWatchResources(it: *mut Interp, a: Args) JsError!Value {
+    let f = try js.callableArg(it, a, 0)
+    let s = scriptOf(it)
+
+    if s.resource_hook != js.NONE { it.removeRoot(s.resource_hook) }
+    s.resource_hook = try it.addRoot(f)
+    try wakeResources(s.page)
+
+    return Value.Undefined
+}

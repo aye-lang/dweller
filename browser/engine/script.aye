@@ -39,6 +39,7 @@ import encoding
 import engine.cachestorage
 import engine.idb
 import engine.sw
+import engine.timeline
 import engine.workers
 import font
 import js
@@ -409,6 +410,8 @@ pub struct Script {
     layout_hook: u32
     hook_stamp: u64
     animation_hook: u32 = js.NONE
+    resource_hook: u32 = js.NONE
+    resource_queued: bool = false
     animation_stamp: u64 = 0
     // The page listens for the window's scroll or observes intersections
     // (`ak.watchScroll`): a dump's scroll through it may load more.
@@ -734,6 +737,7 @@ fn setUp(s: *mut Script) JsError!void {
     try s.it.runScript(workers.CRYPTO_RANDOM_JS)
     try s.it.runScript(workers.NAVIGATOR_ID_JS)
     try s.it.runScript(workers.HEADERS_JS)
+    for source in timeline.SOURCES { try s.it.runScript(source) }
     try s.it.runScript(PRELUDE)
     try s.it.runScript(WRITABLE_STREAM_PRELUDE)
     try s.it.runScript(PIPE_TO_PRELUDE)

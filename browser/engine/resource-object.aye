@@ -1,0 +1,24 @@
+import js
+import js.Interp
+import js.JsError
+
+fn resourceObject(it: *mut Interp, r: *ResourceRecord) JsError!js.Value {
+    let o = try it.newObject(it.object_proto)
+
+    try it.push(js.objVal(o))
+    try setField(it, o, "name", r.owned_name)
+    try setField(it, o, "url", r.owned_url)
+    try setField(it, o, "initiatorType", r.initiator)
+    try setField(it, o, "headers", r.owned_headers)
+    try setNumber(it, o, "startTime", r.start)
+    try setNumber(it, o, "responseEnd", r.end)
+    try setNumber(it, o, "status", r.status as f64)
+    try setNumber(it, o, "size", r.body_size as f64)
+    try it.defineOwn(o, try it.intern("cors"), js.boolVal(r.cors), js.F_DEFAULT)
+
+    return it.pop()
+}
+
+fn setNumber(it: *mut Interp, o: u32, name: []u8, v: f64) JsError!void {
+    try it.defineOwn(o, try it.intern(name), js.numVal(v), js.F_DEFAULT)
+}

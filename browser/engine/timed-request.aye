@@ -1,0 +1,13 @@
+import net
+import std.mem.Allocator
+import url.Url
+
+fn timedRequest(page: ?*mut Page, initiator: []u8, alloc: Allocator, target: *Url, req: net.Request) net.FetchError!net.Response {
+    let p = page orelse return net.request(alloc, target, req)
+    let start = pageClock(p)
+    let res = try net.request(alloc, target, req)
+
+    noteResource(p, initiator, target, start, req, &res) catch |e| {}
+
+    return res
+}

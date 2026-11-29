@@ -2,10 +2,13 @@ import css
 import std.mem.AllocError
 
 var sheet_top: []u8 = ""
+var sheet_page: ?*mut Page = null
 
 fn pageAuthorSheets(p: *mut Page, media: css.Media, out: *mut css.Sheet) AllocError!void {
     sheet_top = rootPage(p).url.href
     defer sheet_top = ""
+    sheet_page = p
+    defer sheet_page = null
 
     if p.parsed_sheets == null { p.parsed_sheets = try p.alloc.create(ParsedSheets.init(p.alloc)) }
 
