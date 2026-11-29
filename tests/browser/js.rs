@@ -476,6 +476,30 @@ fn frame_window_builtin_globals() {
     assert_eq!(text(&out.stdout), want);
 }
 
+/// That window also has the parent's shared members (`navigator`, `eval`,
+/// storage, dialogs, every constructor) and its own `frameElement`, `name`,
+/// size, scroll position and event listeners, which a `postMessage` to it
+/// reaches; a sandboxed frame of an opaque origin gets none of them
+/// (`browser/tests/frames/window_members.html`).
+#[test]
+fn frame_window_members() {
+    let out = run(&["dump", "--text", "--js", "browser/tests/frames/window_members.html"]);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    let frame = "types: object function function object function function number number object function\n\n\
+        frameElement: true\n\nname: true\n\ninnerWidth: true\n\neval: 2\n\nWebAssembly: true\n\n\
+        page global: true\n\nmissing of 40: 0\n\n";
+    let want = format!(
+        "{frame}{frame}opaque frame: undefined undefined\n\n\
+        message: null true\n\nmessage: allow-same-origin true\n"
+    );
+    assert_eq!(text(&out.stdout), want);
+}
+
 /// `browser/tests/frames/named.html`: from inside a frame, another
 /// window's `frames[name]` (and `parent[name]`, `top.frames[name]`) is
 /// the window of its frame whose `name` attribute is that key now, as

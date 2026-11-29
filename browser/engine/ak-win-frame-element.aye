@@ -1,0 +1,17 @@
+import js.Args
+import js.Interp
+import js.JsError
+import js.Value
+
+// spec: https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-frameelement
+fn akWinFrameElement(it: *mut Interp, a: Args) JsError!Value {
+    let s = scriptOf(it)
+    let page = winPage(it, it.arg(a, 0)) orelse return Value.Null
+    let slot = slotOf(page) orelse return Value.Null
+
+    if !sameOrigin(s.page, slot.parent) { return Value.Null }
+
+    s.active = slot.parent
+
+    return wrap(it, slot.parent.frames.items()[slot.index].el)
+}

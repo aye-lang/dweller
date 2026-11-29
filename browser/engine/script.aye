@@ -232,6 +232,7 @@ pub struct Script {
     // The prototype of other pages' windows, and the roots of the
     // prelude's `hostMessage` (js.NONE before the prelude ran).
     window_proto: u32
+    frame_window_proto: u32
     on_message: u32
     on_remote_message: u32
     remote_windows: List(RemoteStandIn)
@@ -586,6 +587,7 @@ fn createScript(p: *mut Page) AllocError!*mut Script {
         foreign: List(Foreign).init(alloc),
         windows: IntMap(u32, u32).init(alloc),
         window_proto: js.NONE,
+        frame_window_proto: js.NONE,
         on_message: js.NONE,
         on_remote_message: js.NONE,
         remote_windows: List(RemoteStandIn).init(alloc),
@@ -782,6 +784,7 @@ fn setUp(s: *mut Script) JsError!void {
 
     try s.it.runScript(cachestorage.SOURCE)
 
+    try s.it.runScript(FRAME_WINDOW_PRELUDE)
     try s.it.runScript(CANVAS_PRELUDE)
     try s.it.runScript(CANVAS_PLACEHOLDER_PRELUDE)
 
@@ -796,6 +799,7 @@ fn setUp(s: *mut Script) JsError!void {
     try installAudio(&mut s.it)
     try s.it.runScript(AUDIO_PRELUDE)
     try installWorkers(&mut s.it)
+    try s.it.runScript(FRAME_WINDOW_GLOBALS_PRELUDE)
     s.it.module_loader = pageModuleResponse
     s.it.module_prefetch = pagePrefetchModules
     // On the window's clock import() loads in the background
