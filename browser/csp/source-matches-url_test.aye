@@ -1,0 +1,37 @@
+import std.mem.Allocator
+import url
+
+fn selfAllows(a: Allocator, origin: []u8, target: []u8) !bool {
+    let page = try url.parse(a, origin)
+    defer page.deinit(a)
+    let t = try url.parse(a, target)
+    defer t.deinit(a)
+
+    return sourceMatchesUrl("'self'", &t, &page)
+}
+
+test "'self' on an https origin allows its secure schemes on the same host and port" {
+    let a = @testAllocator()
+    @expect(try selfAllows(a, "https://a.example", "wss://a.example/x"))
+    @expect(try selfAllows(a, "https://a.example", "https://a.example:443/x"))
+    @expect(try selfAllows(a, "https://a.example", "wss://a.example:443/x"))
+    @expect(!(try selfAllows(a, "https://a.example", "ws://a.example/x")))
+    @expect(!(try selfAllows(a, "https://a.example", "http://a.example/x")))
+    @expect(!(try selfAllows(a, "https://a.example", "wss://b.example/x")))
+    @expect(!(try selfAllows(a, "https://a.example", "wss://a.example:8443/x")))
+}
+
+test "'self' on an http origin allows http, ws and their secure upgrades" {
+    let a = @testAllocator()
+    @expect(try selfAllows(a, "http://a.example", "ws://a.example/x"))
+    @expect(try selfAllows(a, "http://a.example", "http://a.example/x"))
+    @expect(try selfAllows(a, "http://a.example", "https://a.example/x"))
+    @expect(try selfAllows(a, "http://a.example", "wss://a.example/x"))
+    @expect(!(try selfAllows(a, "http://a.example", "ws://a.example:8080/x")))
+}
+
+test "'self' on a non-default port needs that same port" {
+    let a = @testAllocator()
+    @expect(try selfAllows(a, "https://a.example:8443", "wss://a.example:8443/x"))
+    @expect(!(try selfAllows(a, "https://a.example:8443", "wss://a.example/x")))
+}

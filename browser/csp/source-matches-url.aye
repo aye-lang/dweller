@@ -23,5 +23,9 @@ fn sourceMatchesUrl(source: []u8, target: *Url, page: *Url) bool {
 }
 
 fn selfMatches(target: *Url, page: *Url) bool {
-    return page.host.len > 0 && text.eqlIgnoreCase(page.host, target.host) && schemePartMatch(page.scheme, target.scheme) && portPartMatch(page.port, target)
+    if page.host.len == 0 || !text.eqlIgnoreCase(page.host, target.host) || !text.eql(page.port, target.port) {
+        return false
+    }
+
+    return text.eql(page.scheme, target.scheme) || text.eql(target.scheme, "https") || text.eql(target.scheme, "wss") || (text.eql(page.scheme, "http") && text.eql(target.scheme, "ws"))
 }
