@@ -475,3 +475,31 @@ fn frame_window_builtin_globals() {
         parent is the window: true\n\npage global: undefined\n\ntimer: true\n\ntimer fired: true\n";
     assert_eq!(text(&out.stdout), want);
 }
+
+/// `browser/tests/frames/named.html`: from inside a frame, another
+/// window's `frames[name]` (and `parent[name]`, `top.frames[name]`) is
+/// the window of its frame whose `name` attribute is that key now, as
+/// reCAPTCHA's challenge frame finds its anchor frame to `postMessage`
+/// it; an unknown name is undefined and a frame named `location` does
+/// not hide `parent.location`.
+#[test]
+fn named_frame_lookup() {
+    let out = run(&["dump", "--text", "--js", "browser/tests/frames/named.html"]);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(
+        text(&out.stdout),
+        "typeof parent.frames[nope]: undefined\n\
+         parent.frames[a-x] === parent.frames[0]: true\n\
+         parent[a-x] === parent.frames[0]: true\n\
+         top.frames[a-x] === parent.frames[0]: true\n\
+         parent.location is the frame named location: false, href: string\n\
+         parent.length: 3\n\
+         renamed later: true, old name: undefined\n\
+         a-x got hi from c-x: true\n"
+    );
+}
