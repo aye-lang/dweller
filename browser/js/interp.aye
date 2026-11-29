@@ -641,7 +641,7 @@ pub struct Interp {
     // ---- allocation (may collect garbage first)
 
     fn maybeGc(self: *mut Self) {
-        if self.heap.collecting || self.heap.since_gc >= self.heap.threshold || (self.heap.live_bytes + self.heap.bytes_since_gc > self.heap.limit_bytes && !self.heap.out_of_memory) {
+        if self.heap.collecting || self.heap.since_gc >= self.heap.threshold || self.heap.bytes_since_gc >= self.heap.bytes_threshold || (self.heap.live_bytes + self.heap.bytes_since_gc > self.heap.limit_bytes && !self.heap.out_of_memory) {
             gcOnAllocation(self)
         }
     }

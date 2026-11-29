@@ -1,11 +1,18 @@
+let GC_BYTES_FLOOR: usize = 64 << 20
+
 fn endSweep(it: *mut Interp) {
     let h = &mut it.heap
 
     h.sweeping = false
     h.collecting = false
     h.live_bytes = h.swept_bytes
+    h.bytes_threshold = h.swept_bytes * 2
     h.out_of_memory = h.out_of_memory || h.swept_bytes > h.limit_bytes
     it.terminated = it.terminated || h.out_of_memory
+
+    if h.bytes_threshold < GC_BYTES_FLOOR {
+        h.bytes_threshold = GC_BYTES_FLOOR
+    }
 
     if h.threshold <= 1 {
         return
