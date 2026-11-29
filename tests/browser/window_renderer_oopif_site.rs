@@ -406,3 +406,29 @@ fn window_renderer_oopif_site_named_frames() {
     let want = format!("P a-x got hi from {child},a-x got zero from {child},c-x length 2 nope undefined same true sent done");
     assert_eq!(title_of(line(&state, "renderer ")), want, "{state}");
 }
+
+/// `postMessage` from a `127.0.0.1` page to its `localhost` frame in
+/// another renderer copies the data with the structured clone algorithm,
+/// as it does in one process (`window_message_structured_clone`): the
+/// frame's descriptions of what it got, sent back through `event.source`,
+/// are the same-process lines, and the reply's `source` is the frame.
+#[test]
+fn window_renderer_oopif_site_structured_clone() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let golden = std::fs::read_to_string(root().join("browser/tests/frames/post_message_clone.txt")).unwrap();
+    let end = golden.find("frame got \"end\"").unwrap();
+    let mut want: Vec<&str> = golden[..end].lines().filter(|l| !l.starts_with("stand-in got")).collect();
+    want.extend(["frame got \"end\" / from parent true", "source is the frame true", "done"]);
+    let page = format!("{}/ui/oopif-clone.html", srv.base);
+    let (state, err) = run_state(&page, "site", "renderer:loaded renderer:child renderer:title:done frame", "");
+    assert!(err.is_empty(), "{err}");
+    assert_eq!(kids(&state).len(), 1, "{state}");
+    assert_eq!(title_of(line(&state, "renderer ")), want.join(" | "), "{state}");
+}

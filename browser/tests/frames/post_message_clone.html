@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<title>Messages: window.postMessage copies the data with the structured clone algorithm</title>
+<pre id="out"></pre>
+<script src="post_message_clone.js"></script>
+<iframe id="f" srcdoc="<script src=post_message_clone.js></script><script>
+onmessage = e => e.source.postMessage(describe(e.data) + ' / from parent ' + (e.source === parent), '*');
+</script>"></iframe>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const frame = document.getElementById('f').contentWindow;
+frame.addEventListener('message', e => log('stand-in got', describe(e.data)));
+addEventListener('message', e => {
+  if (e.source === frame) {
+    log('frame got', e.data);
+    if (e.data.startsWith('"end"')) posts(window, log);
+    return;
+  }
+  log('self got', describe(e.data), '/ from self', e.source === window);
+});
+addEventListener('load', () => posts(frame, log));
+</script>

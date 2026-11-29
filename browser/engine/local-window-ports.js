@@ -1,30 +1,32 @@
-// spec: https://html.spec.whatwg.org/multipage/web-messaging.html#message-ports
+// spec: https://html.spec.whatwg.org/multipage/web-messaging.html#posting-messages
 (function () {
 const G = globalThis;
 const ak = G.__canvasHost;
 const ports = new Map();
 const isPort = v => v instanceof G.MessagePort;
+const staging = { stage: b => ak.stageRemote(b) };
 
 const bind = (port, w, key) => {
   port._other = null;
-  port._remote = { send: (from, data) => ak.postMessage(w, G.__wire.encode(data, []).json, '*', '', key) };
+  port._remote = { send: (from, data) => ak.postMessage(w, G.__wire.send(staging, data, []), '*', '', key) };
   ports.set(key, port);
 
   return port;
 };
 
-ak.hasPorts = transfer => Array.from(G.__wire.transferOf(transfer)).some(isPort);
-
 ak.localPost = function (w, message, origin, transfer) {
-  const list = Array.from(G.__wire.transferOf(transfer));
+  const wire = G.__wire;
+  const list = Array.from(wire.transferOf(transfer));
   const moved = list.filter(isPort);
 
   for (const p of moved) if (p._remote || p._closed || !p._other) throw new G.DOMException('A MessagePort could not be transferred.', 'DataCloneError');
 
   const keys = moved.map(() => ak.newPortKey());
-  const json = G.__wire.encode(message, list, p => moved.indexOf(p)).json;
+  const sent = wire.encode(message, list, p => moved.indexOf(p));
 
-  ak.postMessage(w, json, origin, keys.join(','), 0);
+  sent.buffers.forEach(staging.stage);
+  if (ak.postMessage(w, sent.json, origin, keys.join(','), 0)) ak.standInMessage(w, wire.decode(sent.json, sent.buffers.map(b => b.slice(0)), []));
+  wire.detach(sent.moved);
   moved.forEach((p, i) => {
     const kept = p._other;
 
@@ -33,17 +35,18 @@ ak.localPost = function (w, message, origin, transfer) {
   });
 };
 
-ak.localMessage = function (json, origin, source, keys, key) {
+ak.setMessageHandler(function localMessage(json, origin, source, id, keys, key) {
   if (key) {
     const port = ports.get(key);
+    const got = ak.received(json, id, []);
 
-    if (port && !port._closed) port._deliver(G.__wire.decode(json, [], []));
+    if (port && got && !port._closed) port._deliver(got[0]);
 
     return;
   }
 
-  const made = keys.split(',').map(k => bind(new G.MessagePort(), source, Number(k)));
+  const made = keys ? keys.split(',').map(k => bind(new G.MessagePort(), source, Number(k))) : [];
 
-  ak.messageEvent(G.__wire.decode(json, [], made), origin, source, made);
-};
+  ak.receive(json, id, made, origin, source);
+});
 })();

@@ -411,6 +411,33 @@ fn window_message_port_transfer() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// `window.postMessage` to a same-origin frame, to the frame's stand-in
+/// listeners and to the window itself copies the data with the structured
+/// clone algorithm (the lines match Node's `structuredClone` of the same
+/// values): `undefined`, `NaN`, `-0`, BigInt, Date, RegExp, Map, Set,
+/// buffers and views, errors, boxed primitives, sparse arrays, cycles and
+/// shared parts, Blob, File and ImageData. A transferred buffer is
+/// detached in the sender; a function, node or symbol throws
+/// `DataCloneError` and sends nothing; `source` is the sender.
+#[test]
+fn window_message_structured_clone() {
+    let page = "browser/tests/frames/post_message_clone.html";
+    let golden = root().join("browser/tests/frames/post_message_clone.txt");
+    let out = run(&["dump", "--text", "--js", page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
 /// Events the browser fires inside a worker (`message` on the global and
 /// on a `MessagePort`, `error`) are trusted `MessageEvent`s and
 /// `ErrorEvent`s; events a script makes or dispatches are not, and a
