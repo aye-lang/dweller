@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<title>Web IDL: an operation called with fewer arguments than it requires throws a TypeError</title>
+<pre id="out"></pre>
+<form id="form"><input id="input"></form>
+<script>
+const lines = [];
+function log(line) {
+  lines.push(line);
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const el = document.createElement('div');
+const child = el.appendChild(document.createElement('span'));
+const input = document.getElementById('input');
+const intersections = new IntersectionObserver(() => {});
+const resizes = new ResizeObserver(() => {});
+const xhr = () => new XMLHttpRequest();
+const opened = () => { const r = new XMLHttpRequest(); r.open('GET', 'data:,x'); return r; };
+const params = new URLSearchParams('a=1');
+const headers = new Headers();
+const form = new FormData();
+
+const missing = {
+  'addEventListener()': () => el.addEventListener(),
+  "addEventListener('x')": () => el.addEventListener('x'),
+  'removeEventListener()': () => el.removeEventListener(),
+  "removeEventListener('x')": () => el.removeEventListener('x'),
+  'window.addEventListener()': () => addEventListener(),
+  'document.createElement()': () => document.createElement(),
+  'createTextNode()': () => document.createTextNode(),
+  'createComment()': () => document.createComment(),
+  "createElementNS('x')": () => document.createElementNS('x'),
+  'getElementById()': () => document.getElementById(),
+  'getElementsByTagName()': () => document.getElementsByTagName(),
+  'getElementsByClassName()': () => el.getElementsByClassName(),
+  'getElementsByName()': () => document.getElementsByName(),
+  'contains()': () => el.contains(),
+  'isSameNode()': () => el.isSameNode(),
+  "replaceChild(child)": () => el.replaceChild(child),
+  'setAttribute()': () => el.setAttribute(),
+  "setAttribute('a')": () => el.setAttribute('a'),
+  'getAttribute()': () => el.getAttribute(),
+  'removeAttribute()': () => el.removeAttribute(),
+  'hasAttribute()': () => el.hasAttribute(),
+  'attachShadow()': () => document.createElement('section').attachShadow(),
+  'childNodes.item()': () => el.childNodes.item(),
+  'classList.contains()': () => el.classList.contains(),
+  'classList.toggle()': () => el.classList.toggle(),
+  "classList.replace('a')": () => el.classList.replace('a'),
+  'style.setProperty()': () => el.style.setProperty(),
+  "style.setProperty('color')": () => el.style.setProperty('color'),
+  'style.getPropertyValue()': () => el.style.getPropertyValue(),
+  'style.removeProperty()': () => el.style.removeProperty(),
+  'setCustomValidity()': () => input.setCustomValidity(),
+  'matchMedia()': () => matchMedia(),
+  'btoa()': () => btoa(),
+  'atob()': () => atob(),
+  'setTimeout()': () => setTimeout(),
+  'setInterval()': () => setInterval(),
+  'new CustomEvent()': () => new CustomEvent(),
+  'IntersectionObserver.observe()': () => intersections.observe(),
+  'IntersectionObserver.unobserve()': () => intersections.unobserve(),
+  'ResizeObserver.observe()': () => resizes.observe(),
+  'ResizeObserver.unobserve()': () => resizes.unobserve(),
+  'localStorage.getItem()': () => localStorage.getItem(),
+  'localStorage.setItem()': () => localStorage.setItem(),
+  "localStorage.setItem('k')": () => localStorage.setItem('k'),
+  'localStorage.removeItem()': () => localStorage.removeItem(),
+  'localStorage.key()': () => localStorage.key(),
+  'Headers.append()': () => headers.append(),
+  "Headers.append('a')": () => headers.append('a'),
+  'Headers.get()': () => headers.get(),
+  "Headers.set('a')": () => headers.set('a'),
+  'FormData.append()': () => form.append(),
+  "FormData.append('a')": () => form.append('a'),
+  'FormData.get()': () => form.get(),
+  "FormData.set('a')": () => form.set('a'),
+  'URLSearchParams.get()': () => params.get(),
+  "URLSearchParams.append('a')": () => params.append('a'),
+  'URLSearchParams.has()': () => params.has(),
+  'XMLHttpRequest.open()': () => xhr().open(),
+  "XMLHttpRequest.open('GET')": () => xhr().open('GET'),
+  "XMLHttpRequest.setRequestHeader('a')": () => opened().setRequestHeader('a'),
+  'fetch()': () => fetch(),
+};
+
+const valid = {
+  "addEventListener('x', null)": () => el.addEventListener('x', null),
+  "addEventListener('x', undefined)": () => el.addEventListener('x', undefined),
+  "removeEventListener('x', null)": () => el.removeEventListener('x', null),
+  'document.createElement(undefined)': () => document.createElement(undefined).localName === 'undefined',
+  'createTextNode(undefined)': () => document.createTextNode(undefined).data === 'undefined',
+  'getElementById(undefined)': () => document.getElementById(undefined) === null,
+  "getElementsByTagName('*')": () => document.getElementsByTagName('*').length > 0,
+  "getElementsByClassName('')": () => el.getElementsByClassName('').length === 0,
+  'contains(null)': () => el.contains(null) === false,
+  "setAttribute('a', undefined)": () => (el.setAttribute('a', undefined), el.getAttribute('a') === 'undefined'),
+  "getAttribute('a')": () => el.getAttribute('a') === 'undefined',
+  "classList.contains('x')": () => el.classList.contains('x') === false,
+  'classList.add()': () => el.classList.add(),
+  'classList.remove()': () => el.classList.remove(),
+  "style.setProperty('color', 'red')": () => (el.style.setProperty('color', 'red'), el.style.color === 'red'),
+  "style.setProperty('color', undefined)": () => el.style.setProperty('color', undefined),
+  "matchMedia('(min-width: 1px)')": () => typeof matchMedia('(min-width: 1px)').matches === 'boolean',
+  'btoa(undefined)': () => btoa(undefined) === 'dW5kZWZpbmVk',
+  "atob('')": () => atob('') === '',
+  'setTimeout(handler)': () => typeof setTimeout(() => {}) === 'number',
+  'clearTimeout()': () => clearTimeout(),
+  "new CustomEvent('x')": () => new CustomEvent('x').type === 'x',
+  'IntersectionObserver.observe(el)': () => intersections.observe(el),
+  'ResizeObserver.observe(el)': () => resizes.observe(el),
+  "localStorage.setItem('k', undefined)": () => (localStorage.setItem('k', undefined), localStorage.getItem('k') === 'undefined'),
+  "localStorage.removeItem('k')": () => localStorage.removeItem('k'),
+  "Headers.append('a', 'b')": () => { const h = new Headers(); h.append('a', 'b'); return h.get('a') === 'b'; },
+  "FormData.append('a', 'b')": () => { const f = new FormData(); f.append('a', 'b'); return f.get('a') === 'b'; },
+  "URLSearchParams.get('a')": () => params.get('a') === '1',
+  "XMLHttpRequest.open('GET', 'data:,x')": () => xhr().open('GET', 'data:,x'),
+  'setCustomValidity(undefined)': () => input.setCustomValidity(undefined),
+  'requestSubmit()': () => typeof document.getElementById('form').requestSubmit === 'function',
+  'new Blob()': () => new Blob().size === 0,
+  'new MessageChannel()': () => new MessageChannel(),
+  'new TextEncoder().encode()': () => new TextEncoder().encode().length === 0,
+  'document.write.length': () => document.write.length === 0,
+  'setAttribute.length': () => el.setAttribute.length === 2,
+  'requestSubmit.length': () => HTMLFormElement.prototype.requestSubmit.length === 0,
+};
+
+function got(e) {
+  return e instanceof TypeError ? 'TypeError' : 'threw ' + (e && e.name) + ': ' + (e && e.message);
+}
+
+async function main() {
+  for (const [name, call] of Object.entries(missing)) {
+    try {
+      const r = call();
+      if (r instanceof Promise) await r.then(v => log(name + ': resolved ' + v), e => log(name + ': rejected ' + got(e)));
+      else log(name + ': returned ' + r);
+    } catch (e) {
+      log(name + ': ' + got(e));
+    }
+  }
+  for (const [name, call] of Object.entries(valid)) {
+    try {
+      const r = call();
+      log(name + ': ' + (r === false ? 'wrong result' : 'ok'));
+    } catch (e) {
+      log(name + ': ' + got(e));
+    }
+  }
+  log('done');
+}
+main();
+</script>

@@ -469,6 +469,29 @@ fn window_message_arity() {
     assert_eq!(got, want, "{page} differs from {}", golden.display());
 }
 
+/// Web IDL: a DOM operation called with fewer arguments than it requires
+/// throws a `TypeError` before doing anything (`fetch()` rejects with
+/// one); explicit `undefined` arguments, optional ones and operations
+/// that need none keep working, and `fn.length` is the required count.
+#[test]
+fn webidl_operation_arity() {
+    let page = "browser/tests/webidl/arity.html";
+    let golden = root().join("browser/tests/webidl/arity.txt");
+    let out = run(&["dump", "--text", "--js", page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
 /// `postMessage()` with no arguments on a `Worker`, on the worker's
 /// global and on a worker `MessagePort` throws a `TypeError` and sends
 /// nothing; the worker and the port still deliver what comes next.
