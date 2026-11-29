@@ -454,3 +454,24 @@ fn worker_canvas() {
         out_png.display()
     );
 }
+
+/// The window of a same-process frame without a realm of its own (a
+/// hidden `about:blank` iframe, as reCAPTCHA makes for an untouched
+/// `JSON`) has the built-in namespaces, functions and timers, but its own
+/// document and parent, and none of the page's globals
+/// (`browser/tests/frames/window_globals.html`).
+#[test]
+fn frame_window_builtin_globals() {
+    let out = run(&["dump", "--text", "--js", "browser/tests/frames/window_globals.html"]);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    let want = "typeof JSON: object\n\nJSON.parse: 1\n\ntypeof Math.max: function\n\n\
+        typeof Reflect: object\n\ntypeof setTimeout: function\n\ntypeof parseInt: function\n\n\
+        NaN: true\n\nglobalThis is the frame window: true\n\nown document: true\n\n\
+        parent is the window: true\n\npage global: undefined\n\ntimer: true\n\ntimer fired: true\n";
+    assert_eq!(text(&out.stdout), want);
+}

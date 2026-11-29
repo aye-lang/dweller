@@ -1742,7 +1742,7 @@ pub let PRELUDE =
     \\});
     \\getter(WindowP, 'parent', function () { return ak.winParent(this); });
     \\getter(WindowP, 'top', function () { return ak.winTop(this); });
-    \\for (const k of ['window', 'self', 'frames']) getter(WindowP, k, function () { return this; });
+    \\for (const k of ['window', 'self', 'frames', 'globalThis']) getter(WindowP, k, function () { return this; });
     \\getter(WindowP, 'length', function () { return ak.winLength(this); });
     \\getter(WindowP, 'closed', function () { return ak.winClosed(this); });
     \\getter(WindowP, 'location', function () {
@@ -1764,7 +1764,6 @@ pub let PRELUDE =
     \\hidden(WindowP, 'open', function open(url, target, features) {
     \\  return ak.winOpen(this, url === undefined ? '' : String(url), target === undefined ? '_blank' : String(target), features === undefined ? '' : String(features));
     \\});
-    \\for (const k of Object.getOwnPropertyNames(G)) if (/^[A-Z]/.test(k) && typeof G[k] === 'function') hidden(WindowP, k, G[k]);
     \\ak.setWindowProto(WindowP);
     \\getter(HTMLP, 'contentWindow', function () { return /^i?frame$/.test(this.localName) ? ak.contentWindow(this) : undefined; });
     \\getter(HTMLP, 'contentDocument', function () { return /^i?frame$/.test(this.localName) ? ak.contentDocument(this) : undefined; });
@@ -5513,5 +5512,7 @@ pub let PRELUDE =
     \\moveTo(NodeP, 'getElementsByTagName getElementsByClassName', [ElementP, DocP]);
     \\moveTo(NodeP, 'before after replaceWith remove', [ElementP, CharacterData.prototype, DocumentType.prototype]);
     \\
+    \\const sharedGlobals = 'console crypto performance setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame queueMicrotask parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent encodeURI decodeURI escape unescape atob btoa structuredClone fetch'.split(' ');
+    \\for (const k of Object.getOwnPropertyNames(G)) if (/^[A-Z]/.test(k) || sharedGlobals.includes(k)) hidden(WindowP, k, G[k]);
     \\ak.setDispatch(hostEvent);
     \\})(__ak);
