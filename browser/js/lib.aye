@@ -2146,31 +2146,49 @@ pub let LIB =
     \\  if (o.hour !== undefined && o.year === undefined) return d.toLocaleTimeString();
     \\  return d.toLocaleDateString();
     \\}
+    \\// https://tc39.es/ecma402/#legacy-constructor
+    \\function legacyIntl(F, protoMethods, statics) {
+    \\  methods(F.prototype, protoMethods);
+    \\  methods(F, statics);
+    \\  ObjectDefineProperty(F, 'prototype', { writable: false });
+    \\  return F;
+    \\}
+    \\function NumberFormat(locale, o) {
+    \\  if (new.target === undefined) return new NumberFormat(locale, o);
+    \\  hidden(this, '_o', o || {});
+    \\}
+    \\function DateTimeFormat(locale, o) {
+    \\  if (new.target === undefined) return new DateTimeFormat(locale, o);
+    \\  hidden(this, '_o', o || {});
+    \\}
+    \\function Collator(locale, o) {
+    \\  if (new.target === undefined) return new Collator(locale, o);
+    \\  hidden(this, '_o', o || {});
+    \\}
     \\const Intl = {
-    \\  NumberFormat: class NumberFormat {
-    \\    constructor(locale, o) { hidden(this, '_o', o || {}); }
-    \\    format(n) { return numberFormat(n, this._o); }
-    \\    formatToParts(n) { return [{ type: 'integer', value: this.format(n) }]; }
-    \\    resolvedOptions() { return ObjectAssign({ locale: 'en-US', numberingSystem: 'latn' }, this._o); }
-    \\    static supportedLocalesOf(l) { return [].concat(l || []); }
-    \\  },
-    \\  DateTimeFormat: class DateTimeFormat {
-    \\    constructor(locale, o) { hidden(this, '_o', o || {}); }
-    \\    format(d) { return dateFormat(d, this._o); }
-    \\    formatToParts(d) { return [{ type: 'literal', value: this.format(d) }]; }
-    \\    formatRange(a, b) { return this.format(a) + ' – ' + this.format(b); }
-    \\    resolvedOptions() { return ObjectAssign({ locale: 'en-US', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }, this._o); }
-    \\    static supportedLocalesOf(l) { return [].concat(l || []); }
-    \\  },
-    \\  Collator: class Collator {
-    \\    constructor(locale, o) { hidden(this, '_o', o || {}); }
+    \\  NumberFormat: legacyIntl(NumberFormat, {
+    \\    format(n) { return numberFormat(n, this._o); },
+    \\    formatToParts(n) { return [{ type: 'integer', value: this.format(n) }]; },
+    \\    resolvedOptions() { return ObjectAssign({ locale: 'en-US', numberingSystem: 'latn' }, this._o); },
+    \\  }, {
+    \\    supportedLocalesOf(l) { return [].concat(l || []); },
+    \\  }),
+    \\  DateTimeFormat: legacyIntl(DateTimeFormat, {
+    \\    format(d) { return dateFormat(d, this._o); },
+    \\    formatToParts(d) { return [{ type: 'literal', value: this.format(d) }]; },
+    \\    formatRange(a, b) { return this.format(a) + ' – ' + this.format(b); },
+    \\    resolvedOptions() { return ObjectAssign({ locale: 'en-US', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }, this._o); },
+    \\  }, {
+    \\    supportedLocalesOf(l) { return [].concat(l || []); },
+    \\  }),
+    \\  Collator: legacyIntl(Collator, {
     \\    compare(a, b) {
     \\      a = String(a); b = String(b);
     \\      if (this._o.sensitivity === 'base' || this._o.sensitivity === 'accent') { a = a.toLowerCase(); b = b.toLowerCase(); }
     \\      return a < b ? -1 : a > b ? 1 : 0;
-    \\    }
-    \\    resolvedOptions() { return { locale: 'en-US' }; }
-    \\  },
+    \\    },
+    \\    resolvedOptions() { return { locale: 'en-US' }; },
+    \\  }, {}),
     \\  PluralRules: class PluralRules {
     \\    constructor(locale, o) { hidden(this, '_o', o || {}); }
     \\    select(n) {
