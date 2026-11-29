@@ -1732,11 +1732,11 @@ pub let PRELUDE =
     \\getter(WindowP, 'origin', function () { return ak.winOrigin(this); });
     \\hidden(WindowP, 'postMessage', function postMessage(message, origin) {
     \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), origin !== null && typeof origin === 'object' ? origin.transfer : arguments[2]);
-    \\  ak.postMessage(this, cloneData(message), targetOrigin(origin));
+    \\  if (ak.postMessage(this, cloneData(message), targetOrigin(origin))) ak.standInMessage(this, message);
     \\});
     \\getter(WindowP, 'parent', function () { return ak.winParent(this); });
     \\getter(WindowP, 'top', function () { return ak.winTop(this); });
-    \\for (const k of ['window', 'self', 'frames', 'globalThis']) getter(WindowP, k, function () { return this; });
+    \\for (const k of ['window', 'self', 'frames']) getter(WindowP, k, function () { return this; });
     \\getter(WindowP, 'length', function () { return ak.winLength(this); });
     \\getter(WindowP, 'closed', function () { return ak.winClosed(this); });
     \\getter(WindowP, 'location', function () {
@@ -5505,7 +5505,5 @@ pub let PRELUDE =
     \\moveTo(NodeP, 'getElementsByTagName getElementsByClassName', [ElementP, DocP]);
     \\moveTo(NodeP, 'before after replaceWith remove', [ElementP, CharacterData.prototype, DocumentType.prototype]);
     \\
-    \\const sharedGlobals = 'console crypto performance setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame queueMicrotask parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent encodeURI decodeURI escape unescape atob btoa structuredClone fetch'.split(' ');
-    \\for (const k of Object.getOwnPropertyNames(G)) if (/^[A-Z]/.test(k) || sharedGlobals.includes(k)) hidden(WindowP, k, G[k]);
     \\ak.setDispatch(hostEvent);
     \\})(__ak);

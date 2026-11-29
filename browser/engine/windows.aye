@@ -63,6 +63,8 @@ fn installFrames(s: *mut Script, o: u32) JsError!void {
     try defMethod(it, o, "winNavigate", 2, akWinNavigate)
     try defMethod(it, o, "winClosed", 1, akWinClosed)
     try defMethod(it, o, "setWindowProto", 1, akSetWindowProto)
+    try defMethod(it, o, "frameWindowProto", 0, akFrameWindowProto)
+    try defMethod(it, o, "winFrameElement", 1, akWinFrameElement)
     try defMethod(it, o, "setMessageHandler", 1, akSetMessageHandler)
     try defMethod(it, o, "openWindow", 3, akOpenWindow)
     try defMethod(it, o, "winOpen", 4, akWinOpen)
@@ -176,6 +178,11 @@ fn windowValue(s: *mut Script, page: *mut Page) JsError!Value {
         return it.roots.items()[r]
     }
     var proto = s.window_proto
+
+    if s.frame_window_proto != js.NONE && sameOriginFrame(s, page) {
+        proto = s.frame_window_proto
+    }
+
     if proto == js.NONE {
         proto = it.object_proto
     }
@@ -444,9 +451,10 @@ fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
             return Value.Undefined
         }
     }
-    let ts = target.script orelse return Value.Undefined
+    let stand_in = js.boolVal(sameOriginFrame(s, target))
+    let ts = target.script orelse return stand_in
     if ts.on_message == js.NONE {
-        return Value.Undefined
+        return stand_in
     }
     var data: ?[]u8 = null
     let d = try it.builder()
@@ -461,7 +469,7 @@ fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
     queueMessage(ts, data, origin.bytes(), s.page) catch |e| {
         return JsError.OutOfMemory
     }
-    return Value.Undefined
+    return stand_in
 }
 
 // A task of `ts`'s page: the prelude's hostMessage(data, origin, source).

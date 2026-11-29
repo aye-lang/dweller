@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<title>Frame window members</title>
+<body>
+<script>
+window.leak = 1;
+const COMMON = ('navigator screen eval addEventListener removeEventListener dispatchEvent getComputedStyle matchMedia ' +
+  'innerWidth innerHeight outerWidth outerHeight devicePixelRatio scrollX scrollY pageXOffset pageYOffset scrollTo scroll scrollBy ' +
+  'localStorage sessionStorage indexedDB IDBKeyRange Worker OffscreenCanvas CanvasRenderingContext2D Range WebSocket ' +
+  'alert confirm prompt requestIdleCallback frameElement name opener onmessage onload closed length').split(' ');
+const TYPES = 'navigator eval addEventListener screen getComputedStyle matchMedia innerWidth devicePixelRatio localStorage Worker'.split(' ');
+const show = (label, value) => {
+  let shown;
+  try { shown = value(); } catch (e) { shown = e.name; }
+  document.body.appendChild(document.createElement('p')).textContent = label + ': ' + shown;
+};
+const frameWith = (name, sandbox) => {
+  const frame = document.createElement('iframe');
+  frame.width = 300;
+  frame.height = 150;
+  frame.name = name;
+  if (sandbox !== null) frame.setAttribute('sandbox', sandbox);
+  document.body.appendChild(frame);
+  return frame;
+};
+for (const sandbox of [null, 'allow-same-origin']) {
+  const frame = frameWith('f' + sandbox, sandbox);
+  const w = frame.contentWindow;
+  show('types', () => TYPES.map(k => typeof w[k]).join(' '));
+  show('frameElement', () => w.frameElement === frame);
+  show('name', () => w.name === frame.name);
+  show('innerWidth', () => w.innerWidth === 300);
+  show('eval', () => w.eval('1+1'));
+  show('WebAssembly', () => w.WebAssembly === WebAssembly && typeof w.WebAssembly === typeof WebAssembly);
+  show('page global', () => w.leak === undefined);
+  show('missing of ' + COMMON.length, () => COMMON.filter(k => w[k] === undefined).length);
+  w.addEventListener('message', e => show('message', () => e.data + ' ' + (e.source === window)));
+  w.postMessage(String(sandbox), '*');
+}
+const opaque = frameWith('opaque', '').contentWindow;
+show('opaque frame', () => typeof opaque.navigator + ' ' + typeof opaque.JSON);
+</script>
