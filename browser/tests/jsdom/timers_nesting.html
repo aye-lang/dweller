@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <title>Timer nesting</title>
 <pre id="out"></pre>
+<iframe srcdoc="<script>onmessage = e => e.ports[0].postMessage('back');</script>"></iframe>
 <script>
 function log(s) { document.getElementById('out').textContent += s + '\n'; }
 function gaps(times) { return times.slice(1).map((t, i) => t - times[i] >= 4 ? 'clamped' : 'free').join(' '); }
@@ -37,10 +38,18 @@ function fromPort(done) {
   ch.port2.postMessage('go');
 }
 
+function fromFramePort(done) {
+  const ch = new MessageChannel();
+  const sent = performance.now();
+  ch.port1.onmessage = () => done(performance.now() - sent >= 4 ? 'clamped' : 'free');
+  frames[0].postMessage('go', '*', [ch.port2]);
+}
+
 chain(0, 20, times => {
   log('timeout 0: ' + gaps(times));
   fromMessage(after => log('after message: ' + gaps(after)));
   fromPort(after => log('after port message: ' + gaps(after)));
+  fromFramePort(gap => log('frame port round trip: ' + gap));
 });
 chain(10, 5, times => log('timeout 10: ' + times.slice(1).map((t, i) => t - times[i] >= 10 ? 'kept' : 'short').join(' ')));
 chain(-5, 8, times => log('timeout -5: ' + gaps(times)));

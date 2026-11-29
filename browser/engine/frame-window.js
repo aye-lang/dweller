@@ -30,12 +30,12 @@ ak.defineHandlers(P, Object.getOwnPropertyNames(G).filter(k => k.startsWith('on'
 ak.standInMessage = (w, message) => {
   const data = G.structuredClone(message);
 
-  G.setTimeout(() => {
+  ak.setTimer(() => {
     const ev = new G.MessageEvent('message', { data, origin: G.origin, source: G });
 
     ev.isTrusted = true;
     w.dispatchEvent(ev);
-  }, 0);
+  }, 0, false, [], false);
 };
 
 Object.defineProperty(G, '__frameWindow', { value: P, configurable: true });
