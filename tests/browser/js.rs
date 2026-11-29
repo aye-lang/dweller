@@ -297,11 +297,18 @@ fn js_command_line() {
 /// `browser/tests/workers/<name>.html` (P11.18, dedicated Workers) under
 /// `dump --text --js` must print `<name>.txt` with an empty stderr. With
 /// `sorted`, the lines are compared in sorted order: the replies of one
-/// worker to messages that arrive together may come in any order.
+/// worker to messages that arrive together may come in any order. File
+/// access from files is on: a worker's fetch of a `file:` URL is the
+/// page's.
 fn check_worker_page(name: &str, sorted: bool) {
     let page = format!("browser/tests/workers/{name}.html");
     let golden = root().join(format!("browser/tests/workers/{name}.txt"));
-    let out = run(&["dump", "--text", "--js", &page]);
+    let out = dweller_command()
+        .current_dir(root())
+        .env("DWELLER_ALLOW_FILE_ACCESS_FROM_FILES", "1")
+        .args(["dump", "--text", "--js", &page])
+        .output()
+        .unwrap();
     let got = text(&out.stdout);
     if std::env::var_os("DWELLER_BLESS").is_some() {
         std::fs::write(&golden, &got).unwrap();
@@ -493,6 +500,55 @@ fn worker_navigator() {
 #[test]
 fn worker_globals() {
     check_worker_page("globals", false);
+}
+
+/// A worker's `Headers` (case-insensitive names, combined and sorted
+/// values, `getSetCookie`), `Request` and `Response` (string and buffer
+/// bodies read once, `clone`, `Response.error`, `Response.json`), and a
+/// `fetch` that rejects with a `TypeError` for a closed port and a bad
+/// init.
+#[test]
+fn worker_fetch_classes() {
+    check_worker_page("fetch-classes", false);
+}
+
+/// A worker's `fetch` over the test server, made by the page's fetch: a
+/// POST sends its method, JSON body and headers; a 400 and a 204 resolve
+/// with their status, headers and body; a body reads once; a redirect is
+/// followed; a cross-origin request resolves with CORS headers and
+/// rejects without them.
+#[test]
+fn worker_fetch_http() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let page = format!("{}/workers/fetch-http.html", srv.base);
+    let want =
+        std::fs::read_to_string(root().join("browser/tests/workers/fetch-http.txt")).unwrap();
+    let out = run(&["dump", "--text", "--js", &page]);
+    assert!(out.stderr.is_empty(), "{page}: {}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), want, "{page}");
+}
+
+/// A worker's `fetch` obeys the page's CSP `connect-src`: a request to
+/// another origin is refused (reported on the console) and rejects with
+/// a `TypeError`.
+#[test]
+fn worker_fetch_csp() {
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let page = format!("{}/csp/worker-fetch.html", srv.base);
+    let want = std::fs::read_to_string(root().join("browser/tests/csp/worker-fetch.txt")).unwrap();
+    let out = run(&["dump", "--text", "--js", &page]);
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("Refused to connect to") && err.contains("\"connect-src 'self'\""),
+        "{page}: {err}"
+    );
+    assert_eq!(text(&out.stdout), want, "{page}");
 }
 
 /// An uncaught error of a dedicated or a shared worker is logged with

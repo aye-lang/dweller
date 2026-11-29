@@ -45,6 +45,9 @@
 #                    preflight (OPTIONS with Access-Control-Request-Method)
 #   /fetch-redirect/STATUS  (any method) STATUS to /fetch-echo?redirected
 #   /fetch-redirect-to?URL  (any method) 307 to URL
+#   /fetch-status/STATUS  (any method) STATUS with the body "status STATUS"
+#                    (none for 204), Content-Type text/plain, X-Status:
+#                    STATUS and ACAO *
 #   /preflight/NAME  (any method) records the method, path and
 #                    Access-Control-Request-Headers (in /log) and answers
 #                    ACAO *; OPTIONS also allows PUT and x-test for 60 s
@@ -835,6 +838,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if path.startswith("/fetch-redirect/"):
             self.reply(int(path[len("/fetch-redirect/"):]), [("Location", "/fetch-echo?redirected"), ("Access-Control-Allow-Origin", "*")])
+            return
+        if path.startswith("/fetch-status/"):
+            status = int(path[len("/fetch-status/"):])
+            headers = [("Content-Type", "text/plain"), ("X-Status", str(status)), ("Access-Control-Allow-Origin", "*")]
+            self.reply(status, headers, b"" if status == 204 else b"status %d" % status)
             return
         if path == "/fetch-redirect-to":
             self.reply(307, [("Location", urllib.parse.urlsplit(self.path).query), ("Access-Control-Allow-Origin", "*")])

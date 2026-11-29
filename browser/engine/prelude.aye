@@ -1921,69 +1921,8 @@ pub let PRELUDE =
     \\
     \\// ---- fetch (Promise is the engine's: js/lib.aye)
     \\
-    \\// Headers: a list of (lowercase name, value) pairs; iteration combines
-    \\// the values of a name (but not of set-cookie) and sorts by name.
     \\const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-    \\function headerAppend(h, name, value, method) {
-    \\  name = String(name);
-    \\  value = String(value).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
-    \\  if (!HTTP_TOKEN.test(name)) throw new TypeError("Failed to execute '" + method + "' on 'Headers': Invalid name");
-    \\  if (/[\0\r\n]/.test(value)) throw new TypeError("Failed to execute '" + method + "' on 'Headers': Invalid value");
-    \\  h._list.push([name.toLowerCase(), value]);
-    \\}
-    \\class Headers {
-    \\  constructor(init) {
-    \\    hidden(this, '_list', []);
-    \\    if (init === undefined) return;
-    \\    if (init === null || (typeof init !== 'object' && typeof init !== 'function')) throw new TypeError("Failed to construct 'Headers': The provided value is not of type '(record<ByteString, ByteString> or sequence<sequence<ByteString>>)'.");
-    \\    if (typeof init[Symbol.iterator] === 'function') {
-    \\      for (const pair of init) {
-    \\        const p = Array.from(pair);
-    \\        if (p.length !== 2) throw new TypeError("Failed to construct 'Headers': Invalid value");
-    \\        headerAppend(this, p[0], p[1], 'append');
-    \\      }
-    \\    } else {
-    \\      for (const k of Object.keys(init)) headerAppend(this, k, init[k], 'append');
-    \\    }
-    \\  }
-    \\  append(name, value) { headerAppend(this, name, value, 'append'); }
-    \\  delete(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    this._list = this._list.filter(p => p[0] !== n);
-    \\  }
-    \\  get(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    const values = this._list.filter(p => p[0] === n).map(p => p[1]);
-    \\    return values.length === 0 ? null : values.join(', ');
-    \\  }
-    \\  has(name) {
-    \\    const n = String(name).toLowerCase();
-    \\    return this._list.some(p => p[0] === n);
-    \\  }
-    \\  set(name, value) {
-    \\    const at = this._list.length;
-    \\    headerAppend(this, name, value, 'set');
-    \\    const p = this._list[at];
-    \\    this._list = this._list.filter((q, i) => q[0] !== p[0] || i === at);
-    \\  }
-    \\  _sorted() {
-    \\    const names = Array.from(new Set(this._list.map(p => p[0]))).sort();
-    \\    const out = [];
-    \\    for (const n of names) {
-    \\      if (n === 'set-cookie') for (const p of this._list) { if (p[0] === n) out.push([n, p[1]]); }
-    \\      else out.push([n, this.get(n)]);
-    \\    }
-    \\    return out;
-    \\  }
-    \\  forEach(fn, thisArg) {
-    \\    for (const [k, v] of this._sorted()) fn.call(thisArg, v, k, this);
-    \\  }
-    \\  entries() { return this._sorted()[Symbol.iterator](); }
-    \\  keys() { return this._sorted().map(p => p[0])[Symbol.iterator](); }
-    \\  values() { return this._sorted().map(p => p[1])[Symbol.iterator](); }
-    \\  [Symbol.iterator]() { return this.entries(); }
-    \\}
-    \\Object.defineProperty(Headers.prototype, Symbol.toStringTag, { value: 'Headers', configurable: true });
+    \\const Headers = G.Headers;
     \\
     \\// ReadableStream: a queue of chunks that a reader takes one at a time.
     \\// No backpressure (desiredSize only counts the queue); tee() for clone().
@@ -2411,7 +2350,6 @@ pub let PRELUDE =
     \\bodyMethods(Request, 'Request');
     \\Object.defineProperty(Request.prototype, Symbol.toStringTag, { value: 'Request', configurable: true });
     \\Object.defineProperty(Response.prototype, Symbol.toStringTag, { value: 'Response', configurable: true });
-    \\hidden(G, 'Headers', Headers);
     \\hidden(G, 'Response', Response);
     \\hidden(G, 'Request', Request);
     \\// The boundary of multipart/form-data bodies: the one of form

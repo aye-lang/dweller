@@ -1,5 +1,5 @@
 (function (G, h, wire) {
-  const MESSAGE = 0, ERROR = 1, CONSOLE = 2, FETCH = 3, FETCH_SAME_ORIGIN = 4, FRAME = 5, FETCH_MODULE = 6, EVENT_SOURCE = 7, WEB_SOCKET = 8, FETCH_CONNECT = 9, READY = 10;
+  const MESSAGE = 0, ERROR = 1, CONSOLE = 2, FETCH = 3, FETCH_SAME_ORIGIN = 4, FRAME = 5, FETCH_MODULE = 6, EVENT_SOURCE = 7, WEB_SOCKET = 8, FETCH_CONNECT = 9, READY = 10, FETCH_REQUEST = 11;
   const hidden = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, configurable: true });
   const blobs = URL._blobStore;
   const workers = new Map();
@@ -192,6 +192,10 @@
       } else {
         h.fetch(id, json, kind === FETCH_MODULE || kind === FETCH_CONNECT, w._credentials, kind === FETCH_SAME_ORIGIN || kind === FETCH_MODULE, kind === FETCH_CONNECT);
       }
+      return;
+    }
+    if (kind === FETCH_REQUEST) {
+      G.__workerFetch(json, line => workers.has(id) && h.post(id, line));
       return;
     }
     if (kind === EVENT_SOURCE) {
