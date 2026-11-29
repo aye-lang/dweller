@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<title>Web Audio oscillator</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+function err(f) {
+  try {
+    f();
+    return 'no error';
+  } catch (e) {
+    return e.name;
+  }
+}
+const FACTORIES = ['createOscillator', 'createGain', 'createDynamicsCompressor', 'createAnalyser', 'createBufferSource',
+  'createBuffer', 'createBiquadFilter', 'createScriptProcessor', 'createConstantSource', 'createDelay', 'createWaveShaper',
+  'createStereoPanner', 'createChannelMerger', 'createChannelSplitter', 'createConvolver', 'createPeriodicWave',
+  'decodeAudioData', 'startRendering'];
+function stats(data) {
+  let max = -Infinity;
+  let min = Infinity;
+  let rising = 0;
+  for (let i = 0; i < data.length; i++) {
+    max = Math.max(max, data[i]);
+    min = Math.min(min, data[i]);
+    if (i > 0 && data[i - 1] <= 0 && data[i] > 0) rising++;
+  }
+  return { max, min, rising };
+}
+async function render(type, gain, compress) {
+  const cx = new OfflineAudioContext(1, 44100, 44100);
+  const osc = cx.createOscillator();
+  osc.type = type;
+  osc.frequency.value = 440;
+  let tail = osc;
+  if (gain !== undefined) {
+    const g = cx.createGain();
+    g.gain.value = gain;
+    tail = tail.connect(g);
+  }
+  if (compress) tail = tail.connect(cx.createDynamicsCompressor());
+  tail.connect(cx.destination);
+  osc.start(0);
+  return cx.startRendering();
+}
+function near(v, want) {
+  return Math.abs(v - want) <= 1e-3;
+}
+(async () => {
+  const cx = new OfflineAudioContext(1, 44100, 44100);
+  log('typeof', FACTORIES.map(f => f + ':' + typeof cx[f]).join(' '));
+  log('instanceof BaseAudioContext', cx instanceof BaseAudioContext, new AudioContext() instanceof BaseAudioContext,
+      OfflineAudioContext.prototype instanceof BaseAudioContext, AudioContext.prototype instanceof BaseAudioContext);
+  const osc = cx.createOscillator();
+  log('oscillator', osc instanceof OscillatorNode, osc instanceof AudioScheduledSourceNode, osc.type,
+      osc.frequency.defaultValue, osc.frequency.maxValue, osc.detune.defaultValue, osc.numberOfInputs, osc.numberOfOutputs);
+  log('oscillator type', err(() => { osc.type = 'custom'; }), (osc.type = 'bogus', osc.type), (osc.type = 'triangle', osc.type),
+      err(() => new OscillatorNode(cx, { type: 'custom' })), err(() => new OscillatorNode(cx, { type: 'bogus' })),
+      new OscillatorNode(cx, { type: 'square', frequency: 100, detune: 5 }).frequency.value);
+
+  const sine = await render('sine');
+  const s = stats(sine.getChannelData(0));
+  log('sine buffer', sine.length, sine.numberOfChannels, sine.sampleRate, sine.getChannelData(0)[0]);
+  log('sine max near 1', near(s.max, 1), 'min near -1', near(s.min, -1), 'rising zero crossings 440 +- 1', Math.abs(s.rising - 440) <= 1);
+
+  const half = stats((await render('sine', 0.5)).getChannelData(0));
+  log('sine gain 0.5 max near 0.5', near(half.max, 0.5), 'rising zero crossings 440 +- 1', Math.abs(half.rising - 440) <= 1);
+
+  const square = (await render('square')).getChannelData(0);
+  log('square values are +-1 (not band-limited)', square.every(v => v === 1 || v === -1));
+  const saw = stats((await render('sawtooth')).getChannelData(0));
+  log('sawtooth max near 1', near(saw.max, 1), 'min near -1', near(saw.min, -1), 'rising zero crossings 440 +- 1', Math.abs(saw.rising - 440) <= 1);
+  const tri = stats((await render('triangle')).getChannelData(0));
+  log('triangle max near 1', near(tri.max, 1), 'min near -1', near(tri.min, -1), 'rising zero crossings 440 +- 1', Math.abs(tri.rising - 440) <= 1);
+  const squeezed = stats((await render('sine', 1, true)).getChannelData(0));
+  log('compressed sine max', squeezed.max.toFixed(3), 'rising zero crossings', squeezed.rising);
+
+  const timed = new OfflineAudioContext(1, 300, 44100);
+  const o2 = timed.createOscillator();
+  o2.type = 'square';
+  o2.connect(timed.destination);
+  o2.start(100 / 44100);
+  o2.stop(200 / 44100);
+  let ended = 0;
+  o2.onended = () => ended++;
+  let completed = null;
+  timed.oncomplete = e => { completed = e.renderedBuffer; };
+  const d2 = await timed.startRendering();
+  const c2 = d2.getChannelData(0);
+  log('start and stop', c2[99], c2[100], c2[199], c2[200], 'ended', ended, 'complete', completed === d2, timed.state);
+  log('second startRendering', await timed.startRendering().then(() => 'resolved', e => e.name));
+
+  log('constructor', err(() => new OfflineAudioContext()), err(() => new OfflineAudioContext(1, 2)),
+      err(() => new OfflineAudioContext(0, 1, 44100)), err(() => new OfflineAudioContext(33, 1, 44100)),
+      err(() => new OfflineAudioContext(1, 0, 44100)), err(() => new OfflineAudioContext(1, 1, 2999)),
+      err(() => new OfflineAudioContext(1, 1, 768001)), err(() => new OfflineAudioContext(1, 1, NaN)));
+  log('constructor options', err(() => new OfflineAudioContext({ length: 1 })), err(() => new OfflineAudioContext({ sampleRate: 44100 })),
+      err(() => new OfflineAudioContext(5)), err(() => new OfflineAudioContext({ numberOfChannels: 0, length: 1, sampleRate: 44100 })),
+      err(() => new OfflineAudioContext({ length: 0, sampleRate: 44100 })), err(() => new OfflineAudioContext({ length: 1, sampleRate: 1 })),
+      new OfflineAudioContext({ length: 7, sampleRate: 22050 }).length, new OfflineAudioContext({ length: 7, sampleRate: 22050 }).destination.channelCount);
+})();
+</script>
