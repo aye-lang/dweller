@@ -1,4 +1,8 @@
 fn callNative(it: *mut Interp, id: u32, a: Args) JsError!Value {
+    if a.argc < it.natives.items()[id].required as usize {
+        return arityError(it, id, a)
+    }
+
     let outer = switchNative(it, id)
     defer resumeNative(it, outer)
 

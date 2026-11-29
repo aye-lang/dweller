@@ -1,0 +1,24 @@
+// https://webidl.spec.whatwg.org/#dfn-overload-resolution-algorithm
+
+fn arityError(it: *mut Interp, id: u32, a: Args) JsError!Value {
+    let ne = it.natives.items()[id]
+
+    it.msg.clear()
+    try it.msg.append("Failed to execute '")
+    try it.msg.append(it.heap.atoms.name(ne.name))
+    try it.msg.append("'")
+    try appendDeclaringInterface(it, ne.name, a.this)
+    try it.msg.append(": ")
+    try it.msg.appendInt(ne.required as i64)
+    try it.msg.append(" argument")
+
+    if ne.required > 1 {
+        try it.msg.append("s")
+    }
+
+    try it.msg.append(" required, but only ")
+    try it.msg.appendInt(a.argc as i64)
+    try it.msg.append(" present.")
+
+    return it.typeError(it.msg.bytes())
+}
