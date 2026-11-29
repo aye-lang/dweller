@@ -1709,9 +1709,13 @@ pub let PRELUDE =
     \\  if (o !== null && typeof o === 'object') o = o.targetOrigin;
     \\  return o === undefined ? '/' : String(o);
     \\}
+    \\function transferList(o, list) {
+    \\  return o !== null && typeof o === 'object' ? o.transfer : list;
+    \\}
     \\// A message from another page of the tab (window.postMessage to this
     \\// window itself is below, with MessageChannel).
-    \\ak.setMessageHandler(function hostMessage(json, origin, source) {
+    \\ak.setMessageHandler(function hostMessage(json, origin, source, ports, port) {
+    \\  if (ports || port) return ak.localMessage(json, origin, source, ports, port);
     \\  let data;
     \\  if (json !== undefined) {
     \\    try {
@@ -1731,8 +1735,10 @@ pub let PRELUDE =
     \\getter(WindowP, 'document', function () { return ak.winDocument(this); });
     \\getter(WindowP, 'origin', function () { return ak.winOrigin(this); });
     \\hidden(WindowP, 'postMessage', function postMessage(message, origin) {
-    \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), origin !== null && typeof origin === 'object' ? origin.transfer : arguments[2]);
-    \\  ak.postMessage(this, cloneData(message), targetOrigin(origin));
+    \\  const transfer = transferList(origin, arguments[2]);
+    \\  if (ak.winRemote(this)) return ak.remotePost(this, message, targetOrigin(origin), transfer);
+    \\  if (ak.hasPorts(transfer)) return ak.localPost(this, message, targetOrigin(origin), transfer);
+    \\  ak.postMessage(this, cloneData(message), targetOrigin(origin), '', 0);
     \\});
     \\getter(WindowP, 'parent', function () { return ak.winParent(this); });
     \\getter(WindowP, 'top', function () { return ak.winTop(this); });
@@ -3798,8 +3804,9 @@ pub let PRELUDE =
     \\hidden(G, 'BroadcastChannel', BroadcastChannel);
     \\hidden(G, 'postMessage', function postMessage(data, origin) {
     \\  const from = ak.urlPart('origin');
+    \\  const ports = Array.from(G.__wire.transferOf(transferList(origin, arguments[2]))).filter(p => p instanceof MessagePort);
     \\  setTimeout(() => {
-    \\    const ev = new MessageEvent('message', { data, origin: from, source: G });
+    \\    const ev = new MessageEvent('message', { data, origin: from, source: G, ports });
     \\    dispatch(G, ev);
     \\  }, 0);
     \\});
