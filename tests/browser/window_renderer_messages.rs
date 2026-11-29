@@ -69,6 +69,24 @@ fn window_renderer_messages_history_then_navigate() {
     assert!(state.contains(&format!("\naddress {page}?replaced\nhistory 1 of 1\n")), "replaceState, reload:\n{state}");
 }
 
+/// A `document.title` set after load longer than the browser takes (4096
+/// bytes) does not kill the page: the renderer sends its first 4096 bytes.
+#[test]
+fn window_renderer_messages_long_title() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let (state, err) = run_page(&srv.base, "long-title.html", "tab", "renderer:loaded frame frame frame");
+    assert!(err.is_empty(), "{err}\n{state}");
+    let line = state.lines().find(|l| l.starts_with("renderer ")).unwrap_or("");
+    assert!(line.ends_with(&format!(" title T{}", "x".repeat(4095))), "{state}");
+}
+
 /// A cross-site frame whose `name` is longer than a few KiB (as Google's
 /// ad frames carry their configuration) loads, and its `window.name` is
 /// the whole name. A name past the renderer's limit loads the frame too,

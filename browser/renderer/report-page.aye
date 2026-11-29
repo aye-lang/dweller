@@ -19,7 +19,7 @@ fn reportPage(r: *mut TabRenderer) !void {
     if !text.eql(p.title, r.title.bytes()) {
         r.title.clear()
         try r.title.append(p.title)
-        try send(r.alloc, r.conn, r.tab, ipc.Message.Title { title: p.title })
+        try send(r.alloc, r.conn, r.tab, ipc.Message.Title { title: utf8Cut(p.title, ipc.MAX_TITLE) })
     }
 
     try askHost(r, p)
