@@ -1,0 +1,195 @@
+{"_comment": "The daily journeys of docs/plans/daily.md (phase P0): what the owner does every day on five sites, run by browser/tools/daily.py through the window's real input path. A journey has id, site, name, signed_in (true when it needs a login) and steps; optionally file, a path the runner gives to the page's file picker. A step is an object with exactly one of these keys, plus an optional timeout_s: go (a URL to load), click (a CSS selector; the centre of its box gets a real click:X,Y), type (text typed with real key events, the text: words of browser/ui/script.aye), key (a key: name of ui/script.aye, such as return, space, cmd+c, f), compose (Zhuyin input-method text, the compose: word), wheel (wheel notches, negative is down), wait (a CSS selector that must exist and be visible), wait_text (text that must appear on the page), check (a JS expression that must be true), sleep_s (seconds), stop (a CSS selector of a send control that must exist and be enabled; the journey ends there and never clicks it). Selectors are first guesses; the first live run (P0.S5) corrects them.",
+ "journeys": [
+  {"id": "youtube.home", "site": "youtube", "name": "home feed shows", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/"},
+    {"wait": "ytd-rich-item-renderer"}
+   ]},
+  {"id": "youtube.search", "site": "youtube", "name": "type a query with the keyboard and submit", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/"},
+    {"click": "input[name=search_query]"},
+    {"type": "rust programming"},
+    {"key": "return"},
+    {"wait": "ytd-video-renderer"}
+   ]},
+  {"id": "youtube.play", "site": "youtube", "name": "open a video and it plays with sound for 30 s", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/"},
+    {"click": "ytd-rich-item-renderer a#thumbnail"},
+    {"wait": "video"},
+    {"check": "!document.querySelector('video').muted && document.querySelector('video').volume > 0"},
+    {"sleep_s": 30},
+    {"check": "document.querySelector('video').currentTime > 25"}
+   ]},
+  {"id": "youtube.controls", "site": "youtube", "name": "seek, pause, change quality, fullscreen", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/watch?v=jNQXAC9IVRw"},
+    {"wait": "video"},
+    {"sleep_s": 3},
+    {"click": ".ytp-progress-bar"},
+    {"check": "document.querySelector('video').currentTime > 5"},
+    {"click": ".ytp-play-button"},
+    {"check": "document.querySelector('video').paused"},
+    {"click": ".ytp-settings-button"},
+    {"wait": ".ytp-settings-menu"},
+    {"wait_text": "Quality"},
+    {"click": ".ytp-settings-menu .ytp-menuitem:last-child"},
+    {"wait": ".ytp-quality-menu"},
+    {"click": ".ytp-quality-menu .ytp-menuitem:nth-child(2)"},
+    {"key": "f"},
+    {"check": "document.fullscreenElement !== null"}
+   ]},
+  {"id": "youtube.menus", "site": "youtube", "name": "open the account menu and a video's menu", "signed_in": true,
+   "steps": [
+    {"go": "https://www.youtube.com/"},
+    {"wait": "ytd-rich-item-renderer"},
+    {"click": "button#avatar-btn"},
+    {"wait": "ytd-multi-page-menu-renderer"},
+    {"key": "escape"},
+    {"click": "ytd-rich-item-renderer button[aria-label='Action menu']"},
+    {"wait": "ytd-menu-popup-renderer"}
+   ]},
+  {"id": "youtube.comments", "site": "youtube", "name": "scroll comments", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/watch?v=jNQXAC9IVRw"},
+    {"wait": "video"},
+    {"wheel": -10},
+    {"wait": "ytd-comment-thread-renderer"},
+    {"wheel": -10},
+    {"check": "document.querySelectorAll('ytd-comment-thread-renderer').length > 20"}
+   ]},
+  {"id": "youtube.zhuyin", "site": "youtube", "name": "type in the search box with the Zhuyin input method", "signed_in": false,
+   "steps": [
+    {"go": "https://www.youtube.com/"},
+    {"click": "input[name=search_query]"},
+    {"compose": "ㄋㄧˇㄏㄠˇ"},
+    {"type": "你好"},
+    {"check": "document.querySelector('input[name=search_query]').value === '你好'"},
+    {"key": "return"},
+    {"wait": "ytd-video-renderer"}
+   ]},
+  {"id": "claude.open", "site": "claude", "name": "open the app signed in", "signed_in": true,
+   "steps": [
+    {"go": "https://claude.ai/new"},
+    {"wait": "div[contenteditable=true]"}
+   ]},
+  {"id": "claude.send", "site": "claude", "name": "send a prompt and the answer streams", "signed_in": true,
+   "steps": [
+    {"go": "https://claude.ai/new"},
+    {"click": "div[contenteditable=true]"},
+    {"type": "Reply with the word ok."},
+    {"key": "return"},
+    {"wait": "[data-is-streaming]", "timeout_s": 60},
+    {"wait": "[data-is-streaming=false]", "timeout_s": 120},
+    {"wait_text": "ok"}
+   ]},
+  {"id": "claude.old_chat", "site": "claude", "name": "open an old chat from the sidebar", "signed_in": true,
+   "steps": [
+    {"go": "https://claude.ai/new"},
+    {"wait": "a[href^='/chat/']"},
+    {"click": "a[href^='/chat/']"},
+    {"check": "location.pathname.startsWith('/chat/')"},
+    {"wait": "[data-testid=user-message]"}
+   ]},
+  {"id": "claude.attach", "site": "claude", "name": "attach a file", "signed_in": true,
+   "file": "browser/tests/fixtures/daily-attach.txt",
+   "steps": [
+    {"go": "https://claude.ai/new"},
+    {"wait": "div[contenteditable=true]"},
+    {"click": "button[aria-label='Add files, connectors, and more']"},
+    {"wait_text": "daily-attach.txt"},
+    {"stop": "button[aria-label='Send message']"}
+   ]},
+  {"id": "claude.copy_code", "site": "claude", "name": "copy a code block", "signed_in": true,
+   "steps": [
+    {"go": "https://claude.ai/new"},
+    {"click": "div[contenteditable=true]"},
+    {"type": "Reply with one Python code block that prints ok, nothing else."},
+    {"key": "return"},
+    {"wait": "pre code", "timeout_s": 120},
+    {"wait": "[data-is-streaming=false]", "timeout_s": 120},
+    {"click": "button[aria-label='Copy']"},
+    {"wait_text": "Copied"}
+   ]},
+  {"id": "chatgpt.open", "site": "chatgpt", "name": "open signed in", "signed_in": true,
+   "steps": [
+    {"go": "https://chatgpt.com/"},
+    {"wait": "#prompt-textarea"}
+   ]},
+  {"id": "chatgpt.send", "site": "chatgpt", "name": "send a prompt and the answer streams", "signed_in": true,
+   "steps": [
+    {"go": "https://chatgpt.com/"},
+    {"click": "#prompt-textarea"},
+    {"type": "Reply with the word ok."},
+    {"key": "return"},
+    {"wait": "[data-message-author-role=assistant]", "timeout_s": 60},
+    {"wait": "[data-testid=copy-turn-action-button]", "timeout_s": 120},
+    {"wait_text": "ok"}
+   ]},
+  {"id": "chatgpt.old_chat", "site": "chatgpt", "name": "open an old chat", "signed_in": true,
+   "steps": [
+    {"go": "https://chatgpt.com/"},
+    {"wait": "a[href^='/c/']"},
+    {"click": "a[href^='/c/']"},
+    {"check": "location.pathname.startsWith('/c/')"},
+    {"wait": "[data-message-author-role=user]"}
+   ]},
+  {"id": "twitch.front", "site": "twitch", "name": "front page", "signed_in": false,
+   "steps": [
+    {"go": "https://www.twitch.tv/"},
+    {"wait": "[data-a-target=preview-card-image-link]"}
+   ]},
+  {"id": "twitch.play", "site": "twitch", "name": "open a live channel and it plays with sound for 30 s", "signed_in": false,
+   "steps": [
+    {"go": "https://www.twitch.tv/directory/all"},
+    {"click": "[data-a-target=preview-card-image-link]"},
+    {"wait": "video"},
+    {"check": "!document.querySelector('video').muted && document.querySelector('video').volume > 0"},
+    {"sleep_s": 30},
+    {"check": "!document.querySelector('video').paused && document.querySelector('video').currentTime > 25"}
+   ]},
+  {"id": "twitch.chat", "site": "twitch", "name": "chat lines arrive", "signed_in": false,
+   "steps": [
+    {"go": "https://www.twitch.tv/directory/all"},
+    {"click": "[data-a-target=preview-card-image-link]"},
+    {"wait": "[data-a-target=chat-line-message]", "timeout_s": 60},
+    {"sleep_s": 10},
+    {"check": "document.querySelectorAll('[data-a-target=chat-line-message]').length > 3"}
+   ]},
+  {"id": "twitch.chat_type", "site": "twitch", "name": "type in the chat box (not sent)", "signed_in": true,
+   "steps": [
+    {"go": "https://www.twitch.tv/directory/all"},
+    {"click": "[data-a-target=preview-card-image-link]"},
+    {"click": "[data-a-target=chat-input]"},
+    {"type": "hello"},
+    {"wait_text": "hello"},
+    {"stop": "[data-a-target=chat-send-button]"}
+   ]},
+  {"id": "x.home", "site": "x", "name": "home timeline signed in and scrolls three screens", "signed_in": true,
+   "steps": [
+    {"go": "https://x.com/home"},
+    {"wait": "[data-testid=tweet]"},
+    {"key": "pagedown"},
+    {"key": "pagedown"},
+    {"key": "pagedown"},
+    {"check": "window.scrollY > 2 * window.innerHeight"},
+    {"wait": "[data-testid=tweet]"}
+   ]},
+  {"id": "x.post", "site": "x", "name": "open a post with its replies", "signed_in": true,
+   "steps": [
+    {"go": "https://x.com/home"},
+    {"click": "[data-testid=tweet] [data-testid=tweetText]"},
+    {"check": "location.pathname.includes('/status/')"},
+    {"wheel": -5},
+    {"check": "document.querySelectorAll('[data-testid=tweet]').length > 1"}
+   ]},
+  {"id": "x.compose", "site": "x", "name": "write a post to the send button (not sent)", "signed_in": true,
+   "steps": [
+    {"go": "https://x.com/home"},
+    {"click": "[data-testid=tweetTextarea_0]"},
+    {"type": "hello"},
+    {"wait_text": "hello"},
+    {"stop": "[data-testid=tweetButtonInline]"}
+   ]}
+ ]}
