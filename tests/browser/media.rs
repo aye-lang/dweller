@@ -135,6 +135,26 @@ fn webaudio_source_times() {
     assert_eq!(text(&out.stdout), want, "differs from {}", golden.display());
 }
 
+/// `browser/tests/audio/oscillator.html`: an OfflineAudioContext has the
+/// node factories of BaseAudioContext, renders an OscillatorNode (sine,
+/// square, sawtooth, triangle; through a gain and a compressor) with the
+/// samples of dweller's own DSP, and validates its constructor. The
+/// output must be `oscillator.txt`, with an empty stderr.
+#[test]
+fn webaudio_oscillator() {
+    let page = "browser/tests/audio/oscillator.html";
+    let golden = root().join("browser/tests/audio/oscillator.txt");
+    let out = run(&["dump", "--text", "--js", page]);
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert_eq!(text(&out.stdout), want, "differs from {}", golden.display());
+}
+
 /// `browser/tests/audio/effects.html` (P11.20, Web Audio effects):
 /// OfflineAudioContext renders through BiquadFilterNode (8 types, with the
 /// frequency responses), StereoPannerNode, DynamicsCompressorNode and

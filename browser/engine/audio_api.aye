@@ -3,7 +3,7 @@
 // timelines, the WAV decoder, the effects), and AUDIO_PRELUDE, the JS
 // classes on them: BaseAudioContext, AudioContext, OfflineAudioContext,
 // AudioBuffer, AudioParam, AudioNode, AudioDestinationNode, GainNode,
-// AudioScheduledSourceNode, AudioBufferSourceNode, BiquadFilterNode,
+// AudioScheduledSourceNode, AudioBufferSourceNode, OscillatorNode, BiquadFilterNode,
 // StereoPannerNode, DynamicsCompressorNode and ConvolverNode.
 //
 // Contexts and nodes are indices in audio/'s lists; a page's contexts
@@ -54,6 +54,7 @@ fn installAudio(it: *mut Interp) JsError!void {
     try defMethod(it, o, "auResponse", 5, auResponse)
     try defMethod(it, o, "auReduction", 2, auReduction)
     try defMethod(it, o, "auConvolver", 8, auConvolver)
+    try defMethod(it, o, "auWave", 3, auWave)
 }
 
 /// Renders the running realtime contexts of the page (as far as its
@@ -176,7 +177,7 @@ fn auClose(it: *mut Interp, a: Args) JsError!Value {
 fn auNode(it: *mut Interp, a: Args) JsError!Value {
     let cx = try ctxArg(it, a)
     let kind = try numArg(it, a, 1)
-    if !(kind >= 1.0 && kind <= audio.CONVOLVER as f64) {
+    if !(kind >= 1.0 && kind <= audio.OSCILLATOR as f64) {
         return it.typeError("unknown audio node")
     }
     let id = try audio.newNode(cx, kind as u8)
@@ -795,6 +796,33 @@ pub let AUDIO_PRELUDE =
     \\  }
     \\}
     \\
+    \\const OSCILLATOR_TYPES = ['sine', 'square', 'sawtooth', 'triangle'];
+    \\class OscillatorNode extends AudioScheduledSourceNode {
+    \\  constructor(ctx, options) {
+    \\    constructing('OscillatorNode', ctx);
+    \\    const type = options && options.type !== undefined ? '' + options.type : 'sine';
+    \\    if (type === 'custom') throw invalidState("Failed to construct 'OscillatorNode': A PeriodicWave must be specified if the type is set to 'custom'");
+    \\    if (OSCILLATOR_TYPES.indexOf(type) < 0) throw new TypeError("Failed to construct 'OscillatorNode': The provided value '" + type + "' is not a valid enum value of type OscillatorType.");
+    \\    super(TOKEN, ctx, 7);
+    \\    hidden(this, '_type', 'sine');
+    \\    hidden(this, '_frequency', param(this, 0, 440, -ctx.sampleRate / 2, ctx.sampleRate / 2, 'a-rate'));
+    \\    hidden(this, '_detune', param(this, 1, 0, -153600, 153600, 'a-rate'));
+    \\    this.type = type;
+    \\    if (options && options.frequency !== undefined) this._frequency.value = options.frequency;
+    \\    if (options && options.detune !== undefined) this._detune.value = options.detune;
+    \\  }
+    \\  get type() { return this._type; }
+    \\  set type(t) {
+    \\    if (t === 'custom') throw invalidState("Failed to set the 'type' property on 'OscillatorNode': 'type' cannot be set directly to 'custom'.");
+    \\    const i = OSCILLATOR_TYPES.indexOf(t);
+    \\    if (i < 0) return;
+    \\    this._type = t;
+    \\    H.auWave(this._ctx._id, this._id, i);
+    \\  }
+    \\  get frequency() { return this._frequency; }
+    \\  get detune() { return this._detune; }
+    \\}
+    \\
     \\// ---- contexts
     \\function fireEnded(ctx) {
     \\  for (const id of H.auEnded(ctx._id)) {
@@ -834,6 +862,7 @@ pub let AUDIO_PRELUDE =
     \\    if (this._onstatechange) this._onstatechange.call(this, e);
     \\    this.dispatchEvent(e);
     \\  }
+    \\  createOscillator() { return new OscillatorNode(this); }
     \\  createGain() { return new GainNode(this); }
     \\  createBufferSource() { return new AudioBufferSourceNode(this); }
     \\  createBiquadFilter() { return new BiquadFilterNode(this); }
@@ -905,15 +934,24 @@ pub let AUDIO_PRELUDE =
     \\}
     \\class OfflineAudioContext extends BaseAudioContext {
     \\  constructor(a, length, sampleRate) {
+    \\    const fail = "Failed to construct 'OfflineAudioContext': ";
     \\    let n = a;
-    \\    if (a !== null && typeof a === 'object') {
-    \\      n = a.numberOfChannels === undefined ? 1 : a.numberOfChannels;
-    \\      length = a.length;
-    \\      sampleRate = a.sampleRate;
+    \\    if (arguments.length === 0) throw new TypeError(fail + '1 argument required, but only 0 present.');
+    \\    if (arguments.length === 2) throw new TypeError(fail + '3 arguments required, but only 2 present.');
+    \\    if (arguments.length === 1) {
+    \\      if (a !== undefined && a !== null && typeof a !== 'object' && typeof a !== 'function') throw new TypeError(fail + "The provided value is not of type 'OfflineAudioContextOptions'.");
+    \\      const o = a || {};
+    \\      for (const k of ['length', 'sampleRate']) {
+    \\        if (o[k] === undefined) throw new TypeError(fail + "Failed to read the '" + k + "' property from 'OfflineAudioContextOptions': Required member is undefined.");
+    \\      }
+    \\      n = o.numberOfChannels === undefined ? 1 : o.numberOfChannels;
+    \\      length = o.length;
+    \\      sampleRate = o.sampleRate;
     \\    }
     \\    n = n >>> 0;
     \\    length = length >>> 0;
-    \\    sampleRate = +sampleRate;
+    \\    sampleRate = Math.fround(+sampleRate);
+    \\    if (!Number.isFinite(sampleRate)) throw new TypeError(fail + 'The provided float value is non-finite.');
     \\    if (n < 1 || n > 32) throw notSupported("Failed to construct 'OfflineAudioContext': The number of channels provided (" + n + ') is outside the range [1, 32].');
     \\    if (length < 1) throw notSupported("Failed to construct 'OfflineAudioContext': The number of frames provided (" + length + ') is less than the minimum bound (1).');
     \\    if (!(sampleRate >= 3000 && sampleRate <= 768000)) throw notSupported("Failed to construct 'OfflineAudioContext': The sampleRate provided (" + sampleRate + ') is outside the range [3000, 768000].');
@@ -943,7 +981,7 @@ pub let AUDIO_PRELUDE =
     \\  }
     \\}
     \\for (const C of [AudioBuffer, AudioParam, AudioNode, AudioDestinationNode, GainNode, AudioScheduledSourceNode,
-    \\    AudioBufferSourceNode, BiquadFilterNode, StereoPannerNode, DynamicsCompressorNode, ConvolverNode, BaseAudioContext, AudioContext, OfflineAudioContext, OfflineAudioCompletionEvent]) {
+    \\    AudioBufferSourceNode, OscillatorNode, BiquadFilterNode, StereoPannerNode, DynamicsCompressorNode, ConvolverNode, BaseAudioContext, AudioContext, OfflineAudioContext, OfflineAudioCompletionEvent]) {
     \\  hidden(G, C.name, C);
     \\}
     \\})();

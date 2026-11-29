@@ -27,6 +27,7 @@ pub let BIQUAD: u8 = 3
 pub let PANNER: u8 = 4
 pub let COMPRESSOR: u8 = 5
 pub let CONVOLVER: u8 = 6
+pub let OSCILLATOR: u8 = 7
 
 // AudioParam timeline events.
 pub let SET: u8 = 1
@@ -183,6 +184,8 @@ pub struct Node {
     duration: f64
     pos: f64
     played: f64
+    wave: u8
+    phase: f64
 }
 
 pub struct Context {
@@ -293,6 +296,8 @@ pub fn newNode(cx: *mut Context, kind: u8) AllocError!u32 {
         duration: -1.0,
         pos: 0.0,
         played: 0.0,
+        wave: 0,
+        phase: 0.0,
     }
     if kind == GAIN {
         try n.params.append(try newParam(a, 1.0))
@@ -316,6 +321,9 @@ pub fn newNode(cx: *mut Context, kind: u8) AllocError!u32 {
         n.fx = try newFx(a, kind, cx.rate)
     } else if kind == CONVOLVER {
         n.fx = try newFx(a, kind, cx.rate)
+    } else if kind == OSCILLATOR {
+        try n.params.append(try newParam(a, 440.0))
+        try n.params.append(try newParam(a, 0.0))
     }
     try cx.nodes.append(n)
     return (cx.nodes.len() - 1) as u32
@@ -602,6 +610,9 @@ fn renderNode(cx: *mut Context, id: u32, q: u64) AllocError!void {
     let q0 = q * QUANTUM as u64
     if n.kind == SOURCE {
         return renderSource(cx, id, n, q0)
+    }
+    if n.kind == OSCILLATOR {
+        return renderOscillator(cx, id, n, q0)
     }
     // Pull the inputs first: rendering may not move `nodes` (no node is
     // added while rendering), so `n` stays valid.
