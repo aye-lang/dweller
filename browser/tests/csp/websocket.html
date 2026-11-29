@@ -1,0 +1,13 @@
+<!doctype html>
+<title>CSP connect-src 'self' and WebSocket</title>
+<pre id="out"></pre>
+<script>
+const out = document.getElementById('out');
+const log = s => { out.textContent += s + '\n'; };
+document.addEventListener('securitypolicyviolation', e => log('violation ' + e.effectiveDirective));
+const ws = new WebSocket('ws://' + location.host + '/ws/echo');
+ws.onopen = () => { log('open'); ws.send('hi'); };
+ws.onmessage = e => { log('message ' + e.data); ws.close(); };
+ws.onerror = () => log('error');
+ws.onclose = () => log('close');
+</script>
