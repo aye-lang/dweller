@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<title>Workers: a worker fetch under the page CSP</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const w = new Worker('worker-fetch-worker.js');
+w.onmessage = e => {
+  log(e.data);
+  if (e.data === 'done') w.terminate();
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+</script>

@@ -6,9 +6,11 @@
   let nextTimer = 1;
   const relayedSource = G.__wEventSource;
   const relayedSocket = G.__wWebSocket;
-  const relayed = line => relayedSource(line) || relayedSocket(line);
+  const relayedFetch = G.__wFetch;
+  const relayed = line => relayedSource(line) || relayedSocket(line) || relayedFetch(line);
   delete G.__wEventSource;
   delete G.__wWebSocket;
+  delete G.__wFetch;
   function describe(e) {
     return e instanceof Error ? e.name + ': ' + e.message : String(e);
   }
@@ -163,23 +165,6 @@
       return null;
     }
   }
-  def('fetch', function fetch(input) {
-    return new Promise((resolve, reject) => {
-      const url = new URL(String(input && input.url !== undefined ? input.url : input), h.href).href;
-      const raw = loaded(url);
-      if (raw === null) {
-        reject(new TypeError('Failed to fetch'));
-        return;
-      }
-      const text = () => Promise.resolve(new TextDecoder().decode(bytes(raw)));
-      resolve({
-        ok: true, status: 200, statusText: 'OK', url, type: 'basic', redirected: false,
-        headers: { get: () => null, has: () => false },
-        text, json: () => text().then(JSON.parse),
-        arrayBuffer: () => Promise.resolve(bytes(raw).buffer),
-      });
-    });
-  });
   def('XMLHttpRequest', G.__makeWorkerXhr(h, loaded, bytes));
   delete G.__makeWorkerXhr;
   for (const level of ['log', 'info', 'debug', 'warn', 'error']) {
@@ -217,7 +202,7 @@
   });
   if (h.worklet) {
     // https://html.spec.whatwg.org/multipage/worklets.html#workletglobalscope
-    for (const k of ['postMessage', 'importScripts', 'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope', 'navigator', 'WorkerNavigator']) delete G[k];
+    for (const k of ['postMessage', 'importScripts', 'fetch', 'Headers', 'Request', 'Response', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'location', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'close', 'onmessage', 'onmessageerror', 'onerror', 'self', 'WorkerGlobalScope', 'DedicatedWorkerGlobalScope', 'navigator', 'WorkerNavigator']) delete G[k];
     function WorkletGlobalScope() { throw new TypeError('Illegal constructor'); }
     WorkletGlobalScope.prototype = Object.create(Object.getPrototypeOf(WorkerGlobalScope.prototype), { constructor: { value: WorkletGlobalScope, writable: true, configurable: true } });
     const paint = h.worklet === 1;
