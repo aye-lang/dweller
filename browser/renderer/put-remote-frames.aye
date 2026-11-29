@@ -20,7 +20,6 @@ fn putRemoteFrames(r: *TabRenderer, out: *mut text.Builder, list: *paint.Display
         let size = [2]f64{math.floor(at.w * r.scale + 0.5), math.floor(at.h * r.scale + 0.5)}
         var holder = p.id
 
-        if size[0] < 1.0 || size[1] < 1.0 { continue }
         if p.parent == null { holder = 0 }
 
         var s = ipc.Subframe { key: f.page.id, x: 0.0, y: 0.0, width: size[0] as u32, height: size[1] as u32, clip: [4]u32{0, 0, 0, 0}, url: f.page.url.href, holder: holder, sandbox: engine.ownerSandbox(p, f.el), name: p.doc.attr(f.el, "name") orelse "" }
@@ -28,6 +27,9 @@ fn putRemoteFrames(r: *TabRenderer, out: *mut text.Builder, list: *paint.Display
         if f.page.prefers_dark |dark| { s.scheme = 1 + dark as u32 }
         if paint.shownFrame(list, f.page.tree.?) |shown| { placeShown(r, &mut s, shown, origin) }
         if engine.frameIgnoresPointer(p, k) || paint.coveredFrame(list, f.page.tree.?) { s.hit_test = 1 }
+
+        s.width = math.max(size[0], 1.0) as u32
+        s.height = math.max(size[1], 1.0) as u32
 
         try ipc.putSubframe(out, s)
     }
