@@ -1,0 +1,46 @@
+import std.math
+import std.mem.AllocError
+
+// blink: core/layout/block_layout_algorithm.cc (ComputeMinMaxSizes)
+fn blockChildrenIntrinsic(t: *mut Tree, i: usize) AllocError!MinMax {
+    var r = MinMax { min: 0.0, max: 0.0 }
+    var floats = [2]f64{0.0, 0.0}
+
+    for c in t.children(i) {
+        if t.bx(c).abs != 0 {
+            continue
+        }
+
+        let o = try outerIntrinsic(t, c)
+        let side = t.bx(c).float
+        var cleared: u8 = 3
+
+        if side != 0 {
+            cleared = clearOf(t.bx(c).style)
+        }
+
+        if cleared != 0 {
+            r.max = math.max(r.max, floats[0] + floats[1])
+        }
+
+        if (cleared & 1) != 0 {
+            floats[0] = 0.0
+        }
+
+        if (cleared & 2) != 0 {
+            floats[1] = 0.0
+        }
+
+        if side == 0 {
+            r.max = math.max(r.max, o.max)
+        } else {
+            floats[(side - 1) as usize] += o.max
+        }
+
+        r.min = math.max(r.min, o.min)
+    }
+
+    r.max = math.max(r.max, floats[0] + floats[1])
+
+    return r
+}

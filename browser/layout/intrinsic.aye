@@ -56,14 +56,7 @@ fn intrinsic(t: *mut Tree, i: usize) AllocError!MinMax {
     } else if hasInlineContent(t, i) {
         r = try inlineIntrinsic(t, i)
     } else {
-        for c in t.children(i) {
-            if t.bx(c).abs != 0 {
-                continue
-            }
-            let o = try outerIntrinsic(t, c)
-            r.min = math.max(r.min, o.min)
-            r.max = math.max(r.max, o.max)
-        }
+        r = try blockChildrenIntrinsic(t, i)
     }
     r.min += edges
     r.max = math.max(r.max + edges, r.min)
