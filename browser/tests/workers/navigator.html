@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<title>Workers: WorkerNavigator</title>
+<pre id="out"></pre>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const w = new Worker('navigator-worker.js');
+w.onmessage = e => {
+  for (const [name, value] of e.data.members) log(name, JSON.stringify(value), JSON.stringify(value) === JSON.stringify(navigator[name]));
+  log('worker', e.data.tag, e.data.userAgentData, e.data.rest);
+  log('window', Object.prototype.toString.call(navigator), typeof navigator.userAgentData);
+  w.terminate();
+};
+w.onerror = e => {
+  log('error', e.message);
+  e.preventDefault();
+};
+</script>

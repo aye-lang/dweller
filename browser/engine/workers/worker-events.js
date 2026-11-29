@@ -78,6 +78,13 @@
       }
     }
 
-    return { Event, MessageEvent, ErrorEvent, dispatch };
+    class CustomEvent extends Event {
+      constructor(type, init) {
+        super(...arguments);
+        this.detail = init && init.detail !== undefined ? init.detail : null;
+      }
+    }
+
+    return { Event, MessageEvent, ErrorEvent, CustomEvent, dispatch };
   };
 })(globalThis);

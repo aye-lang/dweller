@@ -33,6 +33,7 @@
         return;
       }
       hidden(this, '_id', h.start(href, module, source));
+      hidden(this, '_href', href);
       workers.set(this._id, this);
     }
     postMessage(value, transfer) {
@@ -132,6 +133,7 @@
       let entry = sharedEntries.get(key);
       if (!entry || !workers.has(entry.id)) {
         entry = new SharedEntry(h.start(href, module, source, name), credentials);
+        hidden(entry, '_href', href);
         sharedEntries.set(key, entry);
         workers.set(entry.id, entry);
       }
@@ -218,7 +220,7 @@
     }
     if (kind === ERROR) {
       const ev = fire(w, 'error', new ErrorEvent('error', { message: json, cancelable: true }));
-      if (!ev.defaultPrevented) console.error(json);
+      if (!ev.defaultPrevented) console.error(json + ' (in worker: ' + w._href + ')');
       return;
     }
     if (w._shared) return w._deliver(json, n);
