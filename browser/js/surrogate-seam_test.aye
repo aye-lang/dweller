@@ -1,0 +1,23 @@
+let SEAMS = @embedFile("surrogate-seam_test.js")
+
+test "a + b joins a high and a low surrogate at the seam, and nothing else" {
+    var it = try Interp.create(@testAllocator())
+    defer it.deinit()
+    try installBuiltins(&mut it)
+
+    let v = try it.evalScript(SEAMS)
+
+    @expectEqual("ok", it.heap.bytes(strOf(v)))
+}
+
+test "appending to a long non-ASCII string keeps the left side a rope" {
+    var it = try Interp.create(@testAllocator())
+    defer it.deinit()
+    try installBuiltins(&mut it)
+
+    let v = try it.evalScript("var s = 'é'; for (var i = 0; i < 100000; i++) s += 'é'; s")
+    let left = it.heap.str(strOf(v)).left
+
+    @expect(left != NONE)
+    @expect(it.heap.str(left).left != NONE)
+}
