@@ -373,6 +373,14 @@ fn worker_transfer() {
     check_worker_page("transfer", false);
 }
 
+/// A `MessageChannel` made inside a worker: `onmessage`, and
+/// `addEventListener` with messages held until `start()`, get a clone of
+/// the data in a later task; a closed port gets nothing.
+#[test]
+fn worker_message_channel() {
+    check_worker_page("channel", false);
+}
+
 /// P11.14h: a canvas hands its control to a worker
 /// (`transferControlToOffscreen`, transferred through `postMessage`); the
 /// worker clears its WebGL context in requestAnimationFrame and the frame

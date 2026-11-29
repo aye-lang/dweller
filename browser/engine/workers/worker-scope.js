@@ -82,41 +82,15 @@
     });
   }
   const ports = new Map();
-  class ConnectPort {
+  const { MessagePort, MessageChannel } = G.__makeWorkerPorts(report, wire.transferOf);
+  delete G.__makeWorkerPorts;
+  def('MessagePort', MessagePort);
+  def('MessageChannel', MessageChannel);
+  class ConnectPort extends MessagePort {
     #id;
-    #listeners = new Map();
-    #queue = [];
-    #started = false;
-    #onmessage = null;
-    constructor(id) { this.#id = id; }
-    get onmessage() { return this.#onmessage; }
-    set onmessage(f) { this.#onmessage = typeof f === 'function' ? f : null; this.start(); }
+    constructor(id) { super(); this.#id = id; }
     postMessage(value, transfer) { h.post(MESSAGE, this.#id + '\u0002' + wire.send(h, value, wire.transferOf(transfer))); }
-    start() {
-      if (this.#started) return;
-      this.#started = true;
-      for (const ev of this.#queue.splice(0)) this.dispatchEvent(ev);
-    }
-    close() { ports.delete(this.#id); }
-    addEventListener(type, f) {
-      if (!this.#listeners.has(type)) this.#listeners.set(type, []);
-      if (f && !this.#listeners.get(type).includes(f)) this.#listeners.get(type).push(f);
-    }
-    removeEventListener(type, f) {
-      const l = this.#listeners.get(type) || [];
-      if (l.includes(f)) l.splice(l.indexOf(f), 1);
-    }
-    dispatchEvent(ev) {
-      if (ev.type === 'message' && !this.#started) { this.#queue.push(ev); return true; }
-      const on = ev.type === 'message' ? this.#onmessage : null;
-      try {
-        if (on) on.call(this, ev);
-        for (const f of (this.#listeners.get(ev.type) || []).slice()) typeof f === 'function' ? f.call(this, ev) : f.handleEvent(ev);
-      } catch (e) {
-        report(e);
-      }
-      return true;
-    }
+    close() { super.close(); ports.delete(this.#id); }
   }
   function sharedDeliver(json, n) {
     if (json.startsWith('\u0003')) {
