@@ -247,12 +247,12 @@ fn winPage(it: *mut Interp, v: Value) ?*mut Page {
     return null
 }
 
-// Host.getNamed of a window stand-in: `w[i]` is its frame i.
+// Host.getNamed of a window stand-in: `w[i]` is its frame i, `w[name]` its frame named so.
 fn windowNamed(s: *mut Script, o: u32, key: u32) JsError!Value {
     let it = &mut s.it
     let i = it.heap.atoms.indexOf(key)
     if i == js.NONE {
-        return Value.Empty
+        return windowFrameNamed(s, o, key)
     }
     let page = winPage(it, js.objVal(o)) orelse return Value.Undefined
     return frameWindowOf(s, page, i as usize)
