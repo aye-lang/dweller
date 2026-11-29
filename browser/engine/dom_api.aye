@@ -1635,7 +1635,10 @@ fn namedGet(s: *mut Script, o: u32, key: u32) JsError!Value {
     if hostTag(it, o) == TAG_WINDOW {
         return windowNamed(s, o, key)
     }
-    if hostTag(it, o) == TAG_WINDOW_NAMED || hostTag(it, o) == TAG_REMOTE_WINDOW {
+    if hostTag(it, o) == TAG_REMOTE_WINDOW {
+        return remoteWindowNamed(s, o, key)
+    }
+    if hostTag(it, o) == TAG_WINDOW_NAMED {
         return Value.Empty
     }
     let proto = it.heap.obj(o).proto

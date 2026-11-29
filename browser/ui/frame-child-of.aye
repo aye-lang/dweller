@@ -1,0 +1,27 @@
+import ipc
+import std.text
+
+fn frameChildOf(to: *mut TabProcess, page: u32, index: u32, name: []u8) ipc.Message {
+    var found: u32 = 0
+    var tab: u32 = 0
+    var count: u32 = 0
+
+    for c in to.children.items() {
+        if c.holder != page { continue }
+
+        let wanted = (name.len > 0 && text.eql(c.name, name)) || (name.len == 0 && count == index)
+
+        count += 1
+
+        if found == 1 || !wanted { continue }
+
+        let child = c.tp orelse continue
+
+        if child.gone.len > 0 { continue }
+
+        found = 1
+        tab = child.tab
+    }
+
+    return ipc.Message.FrameChildReply { found: found, tab: tab, count: count }
+}

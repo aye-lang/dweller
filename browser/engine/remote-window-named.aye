@@ -1,0 +1,20 @@
+import js
+import js.JsError
+import js.Value
+
+// https://html.spec.whatwg.org/multipage/nav-history-apis.html#windowproxy-getownproperty
+fn remoteWindowNamed(s: *mut Script, o: u32, key: u32) JsError!Value {
+    let it = &mut s.it
+    let index = it.heap.atoms.indexOf(key)
+    var name: []u8 = ""
+
+    if index == js.NONE { name = it.heap.atoms.name(key) }
+    if index == js.NONE && (name.len == 0 || it.hasProperty(o, key)) { return Value.Empty }
+
+    let child = askRemoteChild(it, js.objVal(o), index, name)
+
+    if !child.found { return Value.Empty }
+    if child.mine { return windowValue(s, rootPage(s.page)) }
+
+    return remoteWindowValue(s, child.tab, 0)
+}
