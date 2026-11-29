@@ -1,4 +1,3 @@
-import js
 import js.Interp
 import js.JsError
 
@@ -19,26 +18,8 @@ let SCOPE_EVENTS_JS = @embedFile("worker-events.js")
 let SCOPE_FETCH_JS = @embedFile("worker-fetch.js")
 
 fn setUpWorker(it: *mut Interp, l: *mut Link) JsError!void {
-    try js.installBuiltins(it)
-    try installScope(it)
-    _ = try it.runScript(WIRE_JS)
-    _ = try it.runScript(DOM_EXCEPTION_JS)
-    _ = try it.runScript(BASE64_JS)
-    _ = try it.runScript(CRYPTO_RANDOM_JS)
-    _ = try it.runScript(NAVIGATOR_ID_JS)
-    _ = try it.runScript(HEADERS_JS)
-    _ = try it.runScript(SCOPE_EVENT_SOURCE_JS)
-    _ = try it.runScript(SCOPE_XHR_JS)
-    _ = try it.runScript(SCOPE_URL_JS)
-    _ = try it.runScript(SCOPE_WEB_SOCKET_JS)
-    _ = try it.runScript(SCOPE_MESSAGE_PORT_JS)
-    _ = try it.runScript(SCOPE_PORT_LINK_JS)
-    _ = try it.runScript(SCOPE_EVENTS_JS)
-    _ = try it.runScript(SCOPE_FETCH_JS)
-    _ = try it.runScript(SCOPE_JS)
-    if l.scope_hook |hook| {
-        try hook(it)
-    }
+    try runScopePreludes(it, l)
+
     it.script_url = try it.intern(l.href)
 
     if l.worklet != 0 {

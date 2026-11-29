@@ -58,6 +58,11 @@ pub fn installBuiltins(it: *mut Interp) JsError!void {
     try installIteratorMethods(it)
     try installGenerators(it)
     try it.defineNative(g, "queueMicrotask", 1, globalQueueMicrotask)
+
+    let outer_host_defined = it.host_defined
+    it.host_defined = true
+    defer it.host_defined = outer_host_defined
+
     try it.runScript(LIB)
     try installTextCodec(it)
     try installSpecScripts(it)
@@ -1203,7 +1208,13 @@ fn functionToString(it: *mut Interp, a: Args) JsError!Value {
     match it.heap.obj(f).data {
         .Closure { func, .. } => {
             let fi = it.ast.func(func)
-            return it.newString(it.ast.source.bytes()[fi.start as usize..fi.end as usize])
+
+            if !fi.host_defined {
+                return it.newString(it.ast.source.bytes()[fi.start as usize..fi.end as usize])
+            }
+        }
+        .Bound { .. } => {
+            return it.newString("function () { [native code] }")
         }
         _ => {}
     }
