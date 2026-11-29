@@ -94,6 +94,28 @@ fn window_renderer_pan_pinned() {
     assert_same_page(&tab, &own, &state, &err);
 }
 
+/// A fixed box inside a group that draws nothing (`opacity: 0`) is not a
+/// pinned layer of the list: the group's items are dropped, so the layer
+/// would name an item past the list's end. The renderer crashed on that
+/// in `pinLayers` (`browser/tests/ui/pin_dropped.html`: a click adds a
+/// hidden popup with a fixed cover, as reCAPTCHA's challenge does).
+#[test]
+fn window_renderer_pin_dropped() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let png = scratch().join("pin-dropped.png");
+    let events = "renderer:loaded click:200,100 release:200,100 renderer:title:shown frame frame";
+    let (state, err) = pan_page_run(&srv.base, "pin_dropped.html", "", "tab", &png, events, "300");
+    assert!(!state.contains("sad-tab"), "the renderer crashed:\n{state}\n{err}");
+    assert!(state.contains("title Pins shown"), "the popup was not added:\n{state}");
+}
+
 /// Q4.25e slice 3: the window shifts the page ahead for a wheel outside
 /// the regions the renderer said must see the wheel first, and not for
 /// one over an inner scroller or over an element whose wheel listener may
