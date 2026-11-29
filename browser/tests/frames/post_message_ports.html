@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<title>Messages: a MessagePort through window.postMessage</title>
+<pre id="out"></pre>
+<iframe id="f" srcdoc="<script>
+onmessage = e => {
+  const port = e.ports[0];
+  port.onmessage = m => port.postMessage('frame port got ' + m.data);
+  port.postMessage([e.data.form, 'ports', e.ports.length, 'same', e.data.port === port, 'MessagePort', port instanceof MessagePort].join(' '));
+};
+</script>"></iframe>
+<script>
+const lines = [];
+function log(...a) {
+  lines.push(a.join(' '));
+  document.getElementById('out').textContent = lines.join('\n');
+}
+const frame = document.getElementById('f').contentWindow;
+const forms = {
+  string: (w, data, port) => w.postMessage(data, '*', [port]),
+  options: (w, data, port) => w.postMessage(data, { targetOrigin: '*', transfer: [port] }),
+};
+function send(form, then) {
+  const channel = new MessageChannel();
+
+  channel.port1.onmessage = e => {
+    log('page port got', e.data);
+    if (e.data.startsWith('frame port got')) then();
+  };
+  forms[form](frame, { form, port: channel.port2 }, channel.port2);
+  channel.port1.postMessage('ping ' + form);
+}
+function selfPost() {
+  const channel = new MessageChannel();
+
+  onmessage = e => {
+    log('self ports', e.ports.length, 'same', e.data.port === e.ports[0]);
+    e.ports[0].onmessage = m => log('self port got', m.data);
+    channel.port1.postMessage('ping self');
+  };
+  postMessage({ port: channel.port2 }, '*', [channel.port2]);
+}
+addEventListener('load', () => send('string', () => send('options', selfPost)));
+</script>

@@ -53,7 +53,7 @@ fn installFrames(s: *mut Script, o: u32) JsError!void {
     try defMethod(it, o, "documentUrl", 1, akDocumentUrl)
     try defMethod(it, o, "documentBase", 1, akDocumentBase)
     try defMethod(it, o, "documentWindow", 1, akDocumentWindow)
-    try defMethod(it, o, "postMessage", 3, akPostMessage)
+    try defMethod(it, o, "postMessage", 5, akPostMessage)
     try defMethod(it, o, "winDocument", 1, akWinDocument)
     try defMethod(it, o, "winOrigin", 1, akWinOrigin)
     try defMethod(it, o, "winParent", 1, akWinParent)
@@ -415,9 +415,9 @@ fn akDocumentWindow(it: *mut Interp, a: Args) JsError!Value {
 
 // ---- messages
 
-// postMessage(window, json, targetOrigin): queues a message event at the
-// window's page, unless its origin is not `targetOrigin` ("*": any;
-// "/": the sender's). `json` is the data as JSON (undefined: none).
+// postMessage(window, json, targetOrigin, ports, port): queues a message
+// event at the window's page, unless its origin is not `targetOrigin`
+// ("*": any; "/": the sender's). local-window-ports.js reads `ports`, `port`.
 fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
     let s = scriptOf(it)
     let target = (try argWindow(it, a)) orelse return Value.Undefined
@@ -458,15 +458,19 @@ fn akPostMessage(it: *mut Interp, a: Args) JsError!Value {
     let origin = try it.builder()
     defer it.release(origin)
     try appendOrigin(origin, s.page)
-    queueMessage(ts, data, origin.bytes(), s.page) catch |e| {
+    let ports = try it.builder()
+    defer it.release(ports)
+    try argText(it, a, 3, ports)
+    let port = try it.toNumber(it.arg(a, 4))
+    queueMessage(ts, data, origin.bytes(), s.page, ports.bytes(), port) catch |e| {
         return JsError.OutOfMemory
     }
     return Value.Undefined
 }
 
-// A task of `ts`'s page: the prelude's hostMessage(data, origin, source).
-// `data` and `origin` must not be in `ts`'s heap.
-fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page) JsError!void {
+// A task of `ts`'s page: the prelude's hostMessage(data, origin, source,
+// ports, port). `data`, `origin` and `ports` must not be in `ts`'s heap.
+fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page, ports: []u8, port: f64) JsError!void {
     let it = &mut ts.it
     local_messages += 1
     let base = it.stack.len()
@@ -484,6 +488,9 @@ fn queueMessage(ts: *mut Script, data: ?[]u8, origin: []u8, from: *mut Page) JsE
     try it.heap.pushElem(arr, o)
     let src = try windowValue(ts, from)
     try it.heap.pushElem(arr, src)
+    let keys = try it.newString(ports)
+    try it.heap.pushElem(arr, keys)
+    try it.heap.pushElem(arr, js.numVal(port))
     let root = try it.addRoot(js.objVal(arr))
     tick(ts)
     let id = ts.next_timer

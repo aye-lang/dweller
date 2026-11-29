@@ -389,6 +389,28 @@ fn worker_message_port_transfer() {
     check_worker_page("port", false);
 }
 
+/// A `MessagePort` transferred by `window.postMessage` to a same-origin
+/// frame (both call forms) and to the window itself: it arrives in
+/// `ports` (and in the data where it appears) and talks both ways.
+#[test]
+fn window_message_port_transfer() {
+    let page = "browser/tests/frames/post_message_ports.html";
+    let golden = root().join("browser/tests/frames/post_message_ports.txt");
+    let out = run(&["dump", "--text", "--js", page]);
+    let got = text(&out.stdout);
+    if std::env::var_os("DWELLER_BLESS").is_some() {
+        std::fs::write(&golden, &got).unwrap();
+    }
+    let want = std::fs::read_to_string(&golden).unwrap();
+    assert!(
+        out.status.success() && out.stderr.is_empty(),
+        "{page}: {}\n{}",
+        out.status,
+        text(&out.stderr)
+    );
+    assert_eq!(got, want, "{page} differs from {}", golden.display());
+}
+
 /// P11.14h: a canvas hands its control to a worker
 /// (`transferControlToOffscreen`, transferred through `postMessage`); the
 /// worker clears its WebGL context in requestAnimationFrame and the frame
