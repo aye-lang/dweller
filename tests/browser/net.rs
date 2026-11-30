@@ -88,7 +88,7 @@ fn net_http() {
     };
     let base = &srv.base;
     // A URL the user typed: no Referer, no cookies yet.
-    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
+    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
     expect(
         &["dump", "--text", &format!("{base}/headers")],
         0,
@@ -2004,7 +2004,7 @@ fn net_h2_frames() {
     assert_eq!(value(nav, "upgrade-insecure-requests"), "1");
     assert_eq!(
         value(nav, "accept"),
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
     );
     assert_eq!(value(nav, "accept-encoding"), "gzip, deflate, br, zstd");
     assert_eq!(value(nav, "accept-language"), "en-US,en;q=0.9");

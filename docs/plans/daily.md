@@ -60,6 +60,8 @@ a step that starts with a failing test):
 3. Identity: a Chrome-compatible User-Agent, `navigator` values and
    client hints that agree with each other, with a `Dweller/x` token
    kept. No lie about features: an API that is missing stays missing.
+   The TLS and HTTP/2 handshake match Chrome's, so that the UA and the
+   handshake agree (owner confirmed, 2026-11-30).
 4. Codecs: H.264 and AAC first, by VideoToolbox and AudioToolbox loaded
    with `dlopen` (as ANGLE is). YouTube and Twitch both serve them.
    VP9, Opus and AV1 only if a journey needs them. No EME (none of the
@@ -258,6 +260,7 @@ what goes wrong is a card the next morning without the owner writing it.
 | P1.S4a2 | 7cfe0a44 | CI workflows cache and build the net stack (`net-<os>-<arch>-hash(third_party/net)`); the Linux branch fixed (static lib lookup, CA bundle path) and built in Docker ubuntu:24.04 arm64; x86_64 is checked by the PR's CI |
 | P1.S4b | 21df3b43 | ClientHello as Chrome 158's (`browser/net/client-hello.aye` + a 21-line libcurl patch for ALPS and ECH GREASE): `net_client_hello` failed before (`t13d1710h2`), passes after; live (main): JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99` equals Chrome's on two connections with different extension order. 51764 is trust_anchors (sent empty, as BoringSSL documents) |
 | P1.S0t | 1d11928e, 97c5fe3e, 444ca511, 9cc9e0f8 | CI's `check_taste.py` failed on P0 and P1 code (pushed to main past the checks): ~300 comment lines, 160 blank-line, 40 long functions. Split by the code-taste rules into one-function files, design notes moved to `docs/browser.md` (Identity, `DWELLER_READS`, `--events`); check passes; full suite 454 passed, 1 failed (`window_pointer_lock`, P2.S11); JA4 still Chrome's |
+| P1.S4c | 657a54a7 | HTTP/2 as Chrome 158 (3 patches: curl SETTINGS/window/priority, pseudo-header order, nghttp2 request priority) and Chrome's header order and values: `net_h2_frames` failed before, passes after; live (main): akamai `1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p` equals Chrome's, JA4 still Chrome's. Decided (main): `application/signed-exchange` dropped from Accept (decision 3: not supported). Owner asked why Chrome: research found Ladybird keeps its token in a Chrome-compatible UA, does not copy Chrome's TLS, and passed Turnstile by web-compat fixes; Cloudflare runs a Browser Developer Program (owner to apply). So P1.S4d is an A/B: Chrome ClientHello against BoringSSL defaults; if TLS does not change the result, the Chrome ClientHello goes |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
