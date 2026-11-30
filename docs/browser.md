@@ -629,6 +629,13 @@ are in `browser/COMPILER_GAPS.md`.
     advance of `0`. A block-level control (`display: block`, or a text
     field with `display: flex`) keeps this width instead of filling its
     containing block, as a flex item does.
+    Buttons (`layout/fit-content.aye`, after `html.css` and Blink's
+    `ShouldBlockContainerChildStretchAutoInlineSize` in `space_utils.cc`,
+    used by `block_layout_algorithm.cc`): `button`, input buttons,
+    `select` and `input type=color` are `box-sizing: border-box` in the
+    UA sheet, so `height` and `min-height` include the border and
+    padding; a block-level `button` or input button with `width: auto`
+    is shrink-to-fit instead of filling its containing block.
   - *Window* (`ui/forms.aye`): click, Tab and Shift+Tab focus; a focus
     ring; typing (SDL text input, so IME and UTF-8), Backspace, Delete,
     arrows, Home/End, Shift to select, Cmd+A/C/X/V (SDL clipboard);
