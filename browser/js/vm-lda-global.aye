@@ -5,6 +5,10 @@ fn vmLdaGlobal(it: *mut Interp, id: u32) JsError!Value {
         return x.*
     }
 
+    if reads_on {
+        return readsLdaGlobal(it, id)
+    }
+
     match it.ast.node(id) {
         .Ident { name, depth, slot, .. } => {
             return it.readIdent(id, name, depth, slot)

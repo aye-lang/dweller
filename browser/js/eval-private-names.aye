@@ -1,0 +1,53 @@
+// https://tc39.es/ecma262/#sec-performeval
+
+import std.text
+
+fn evalPrivateNames(p: *mut Parser, from: usize, scope: u32) SyntaxErr!void {
+    for i in from..p.ast.nodes.len() {
+        try evalPrivateName(p, i as u32, scope)
+    }
+}
+
+fn evalPrivateName(p: *mut Parser, i: u32, scope: u32) SyntaxErr!void {
+    let a = privateNameOf(p, p.ast.node(i))
+
+    if a != NONE {
+        p.set(i, withPrivateName(p.ast.node(i), try enclosingPrivateName(p, a, scope)))
+    }
+}
+
+fn enclosingPrivateName(p: *mut Parser, a: u32, scope: u32) SyntaxErr!u32 {
+    if scope == NONE { return p.fail("Private field must be declared in an enclosing class") }
+
+    let s = p.ast.scopes.items()[scope]
+
+    return funcPrivateName(p, s.func, a) orelse try enclosingPrivateName(p, a, s.parent)
+}
+
+fn funcPrivateName(p: *Parser, f: u32, a: u32) ?u32 {
+    if f == NONE || p.ast.func(f).class_id == NONE { return null }
+
+    return declaredPrivateName(p, p.ast.classes.items()[p.ast.func(f).class_id], a, 0)
+}
+
+fn declaredPrivateName(p: *Parser, ci: ClassInfo, a: u32, j: u32) ?u32 {
+    if j == ci.n { return null }
+
+    return memberPrivateName(p, p.ast.node(p.ast.item(ci.members, j)), a) orelse declaredPrivateName(p, ci, a, j + 1)
+}
+
+fn memberPrivateName(p: *Parser, n: Node, a: u32) ?u32 {
+    match n {
+        .ClassElem { key, computed, .. } => {
+            if !computed && isRenamedOf(p.atoms.name(key), p.atoms.name(a)) { return key }
+        }
+
+        _ => {}
+    }
+
+    return null
+}
+
+fn isRenamedOf(k: []u8, a: []u8) bool {
+    return k.len > a.len && k[a.len] == PRIVATE_NAME_MARK && text.eql(k[..a.len], a)
+}

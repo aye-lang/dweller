@@ -24,7 +24,7 @@ fn http() {
     expect(
         &["dump", "--text", &format!("{base}/agent")],
         0,
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1\n",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Dweller/0.1\n",
         "",
     );
     expect(
@@ -88,7 +88,7 @@ fn net_http() {
     };
     let base = &srv.base;
     // A URL the user typed: no Referer, no cookies yet.
-    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
+    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
     expect(
         &["dump", "--text", &format!("{base}/headers")],
         0,
@@ -1789,4 +1789,232 @@ fn archive_has_no_webgl() {
         }
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// P1.S4b: the TLS ClientHello is Chrome 158's
+/// (docs/plans/cards/daily/P1.S3.md). A plain TCP listener on 127.0.0.1
+/// takes the ClientHello of `dweller dump https://localhost:PORT/` (the
+/// handshake then fails) and the test computes its JA4
+/// (https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md):
+/// `a` but its SNI flag, the `b` and `c` hashes of Chrome's JA4
+/// `t13d1517h2_8daaf6152771_cb7bf5808d99`. Also GREASE in the ciphers,
+/// groups and extensions, an X25519MLKEM768 key share, and extensions in
+/// another order on a second connection (permuted).
+#[test]
+fn net_client_hello() {
+    let first = client_hello();
+    let second = client_hello();
+    let (a, b, c) = ja4(&first);
+    assert_eq!(format!("{}{}", &a[..3], &a[4..]), "t131517h2", "JA4 a {a}");
+    assert_eq!(b, "8daaf6152771", "JA4 b of ciphers {:04x?}", first.ciphers);
+    assert_eq!(c, "cb7bf5808d99", "JA4 c of extensions {:04x?} and sig. algs {:04x?}", first.extensions, first.sigalgs);
+    assert!(first.ciphers.iter().any(|&v| grease(v)), "GREASE cipher in {:04x?}", first.ciphers);
+    assert!(first.groups.iter().any(|&v| grease(v)), "GREASE group in {:04x?}", first.groups);
+    assert!(first.extensions.iter().any(|&v| grease(v)), "GREASE extension in {:04x?}", first.extensions);
+    assert!(first.key_shares.contains(&0x11ec), "X25519MLKEM768 key share in {:04x?}", first.key_shares);
+    let order = |h: &Hello| h.extensions.iter().copied().filter(|&v| !grease(v)).collect::<Vec<_>>();
+    assert_ne!(order(&first), order(&second), "extensions in the same order twice");
+}
+
+/// A parsed ClientHello: cipher suites, extension types (in order),
+/// supported groups, key share groups, signature algorithms, the
+/// highest supported version and the first ALPN protocol.
+struct Hello {
+    ciphers: Vec<u16>,
+    extensions: Vec<u16>,
+    groups: Vec<u16>,
+    key_shares: Vec<u16>,
+    sigalgs: Vec<u16>,
+    version: u16,
+    alpn: String,
+}
+
+/// TLS GREASE values (RFC 8701): 0x0a0a, 0x1a1a ... 0xfafa.
+fn grease(v: u16) -> bool {
+    v & 0x0f0f == 0x0a0a && v >> 8 == v & 0xff
+}
+
+/// The ClientHello of `dweller dump --text https://localhost:PORT/` at a
+/// plain TCP listener, which closes the connection after it.
+fn client_hello() -> Hello {
+    use std::io::Read;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let child = dweller_command()
+        .current_dir(root())
+        .args(["dump", "--text", &format!("https://localhost:{port}/")])
+        .spawn_drained();
+    listener.set_nonblocking(true).unwrap();
+    let start = std::time::Instant::now();
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((s, _)) => break s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && start.elapsed().as_secs() < 30 => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            Err(e) => panic!("no connection from dweller: {e}"),
+        }
+    };
+    drop(listener);
+    stream.set_nonblocking(false).unwrap();
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    let mut head = [0u8; 5];
+    stream.read_exact(&mut head).unwrap();
+    assert_eq!(head[0], 22, "a handshake record");
+    let mut record = vec![0u8; u16::from_be_bytes([head[3], head[4]]) as usize];
+    stream.read_exact(&mut record).unwrap();
+    drop(stream);
+    let _ = child.wait_with_output_within(std::time::Duration::from_secs(30));
+    parse_hello(&record)
+}
+
+fn parse_hello(m: &[u8]) -> Hello {
+    let u16_at = |at: usize| u16::from_be_bytes([m[at], m[at + 1]]);
+    let list = |from: usize, len: usize| (from..from + len).step_by(2).map(|i| u16::from_be_bytes([m[i], m[i + 1]])).collect::<Vec<u16>>();
+    assert_eq!(m[0], 1, "a ClientHello");
+    let mut at = 4 + 2 + 32;
+    at += 1 + m[at] as usize;
+    let n = u16_at(at) as usize;
+    let ciphers = list(at + 2, n);
+    at += 2 + n;
+    at += 1 + m[at] as usize;
+    let end = at + 2 + u16_at(at) as usize;
+    at += 2;
+    let mut h = Hello { ciphers, extensions: vec![], groups: vec![], key_shares: vec![], sigalgs: vec![], version: 0, alpn: String::new() };
+    while at < end {
+        let (kind, len, data) = (u16_at(at), u16_at(at + 2) as usize, at + 4);
+        h.extensions.push(kind);
+        match kind {
+            0x000a => h.groups = list(data + 2, u16_at(data) as usize),
+            0x000d => h.sigalgs = list(data + 2, u16_at(data) as usize),
+            0x002b => h.version = list(data + 1, m[data] as usize).into_iter().filter(|&v| !grease(v)).max().unwrap_or(0),
+            0x0010 => h.alpn = String::from_utf8_lossy(&m[data + 3..data + 3 + m[data + 2] as usize]).into_owned(),
+            0x0033 => {
+                let mut k = data + 2;
+                while k < data + 2 + u16_at(data) as usize {
+                    h.key_shares.push(u16_at(k));
+                    k += 4 + u16_at(k + 2) as usize;
+                }
+            }
+            _ => {}
+        }
+        at = data + len;
+    }
+    h
+}
+
+/// JA4's three parts: `a` (`t13d1517h2`), `b` (hash of the sorted
+/// ciphers) and `c` (hash of the sorted extensions but SNI and ALPN, and
+/// the signature algorithms in order), GREASE left out.
+fn ja4(h: &Hello) -> (String, String, String) {
+    let hex = |v: &[u16]| v.iter().map(|x| format!("{x:04x}")).collect::<Vec<_>>().join(",");
+    let sorted = |v: &[u16], skip: &[u16]| {
+        let mut s: Vec<u16> = v.iter().copied().filter(|&x| !grease(x) && !skip.contains(&x)).collect();
+        s.sort();
+        s
+    };
+    let version = match h.version {
+        0x0304 => "13",
+        0x0303 => "12",
+        _ => "00",
+    };
+    let sni = if h.extensions.contains(&0) { 'd' } else { 'i' };
+    let alpn = match (h.alpn.chars().next(), h.alpn.chars().last()) {
+        (Some(f), Some(l)) => format!("{f}{l}"),
+        _ => "00".into(),
+    };
+    let a = format!("t{version}{sni}{:02}{:02}{alpn}", sorted(&h.ciphers, &[]).len(), sorted(&h.extensions, &[]).len());
+    let b = sha256_12(&hex(&sorted(&h.ciphers, &[])));
+    let sigalgs: Vec<u16> = h.sigalgs.iter().copied().filter(|&x| !grease(x)).collect();
+    let c = sha256_12(&format!("{}_{}", hex(&sorted(&h.extensions, &[0x0000, 0x0010])), hex(&sigalgs)));
+    (a, b, c)
+}
+
+/// The first 12 hex digits of the SHA-256 of `s` (`shasum` or `sha256sum`).
+fn sha256_12(s: &str) -> String {
+    use std::io::Write;
+    let tool = if Command::new("sha256sum").arg("--version").output().is_ok() { vec!["sha256sum"] } else { vec!["shasum", "-a", "256"] };
+    let mut child = Command::new(tool[0]).args(&tool[1..]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
+    text(&out.stdout)[..12].to_string()
+}
+
+/// Dweller's HTTP/2 connection and request headers as Chrome 158's
+/// (P1.S4c, docs/plans/cards/daily/P1.S3.md). `browser/tests/h2_server.py`
+/// serves h2 on TLS with the test CA, decodes each HEADERS (HPACK) and
+/// prints the SETTINGS, WINDOW_UPDATE, PRIORITY and HEADERS frames it gets
+/// for a page with one stylesheet and one script: the akamai fingerprint
+/// `1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p`, HEADERS priority
+/// weight 256 exclusive on stream 0, Chrome's header order and the
+/// accept, accept-encoding and priority values.
+#[test]
+fn net_h2_frames() {
+    use std::io::BufRead;
+    let tls = root().join("browser/tests/tls");
+    let Ok(mut child) = Command::new("python3")
+        .arg("-I")
+        .arg(root().join("browser/tests/h2_server.py"))
+        .arg(&tls)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let port = lines.next().unwrap().unwrap();
+    let mut srv = Server { child, base: String::new() };
+    let page = format!("https://127.0.0.1:{port}/");
+    let out = dweller_command()
+        .current_dir(root())
+        .env("DWELLER_TEST", "1")
+        .env("DWELLER_TEST_CA", tls.join("ca.pem"))
+        .args(["dump", "--text", "--js", &page])
+        .output()
+        .unwrap();
+    assert_eq!(text(&out.stdout), "h2 page\n", "{}", text(&out.stderr));
+    let _ = srv.child.kill();
+    let frames: Vec<Vec<String>> = lines.map_while(Result::ok).map(|l| l.split('\t').map(String::from).collect()).collect();
+    let seen = frames.iter().map(|f| f.join(" ")).collect::<Vec<_>>().join("\n");
+    let first = |kind: &str| frames.iter().position(|f| f[0] == kind).unwrap_or_else(|| panic!("no {kind} in\n{seen}"));
+    assert_eq!(frames[first("settings")][1], "1:65536;2:0;4:6291456;6:262144", "{seen}");
+    assert_eq!(frames[first("window")][1..], ["0", "15663105"], "{seen}");
+    assert!(first("settings") < first("window") && first("window") < first("headers"), "frame order\n{seen}");
+    assert!(!frames.iter().any(|f| f[0] == "priority"), "PRIORITY frames\n{seen}");
+    let request = |path: &str| {
+        frames
+            .iter()
+            .find(|f| f[0] == "headers" && f[3..].iter().any(|h| *h == format!(":path={path}")))
+            .unwrap_or_else(|| panic!("no request of {path} in\n{seen}"))
+    };
+    let names = |f: &Vec<String>| f[3..].iter().map(|h| h.split('=').next().unwrap().to_string()).collect::<Vec<_>>();
+    let value = |f: &Vec<String>, name: &str| {
+        f[3..].iter().find_map(|h| h.strip_prefix(&format!("{name}="))).unwrap_or_else(|| panic!("no {name} in {f:?}")).to_string()
+    };
+    let nav = request("/");
+    assert_eq!(nav, &frames[first("headers")], "the navigation first");
+    assert_eq!(nav[2], "256,0,1", "HEADERS priority weight,depends on,exclusive");
+    assert_eq!(names(nav)[..4], [":method", ":authority", ":scheme", ":path"]);
+    let hints = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"];
+    let mut nav_order = [&hints[..], &["upgrade-insecure-requests", "user-agent", "accept"]].concat();
+    nav_order.extend(["sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "accept-encoding", "accept-language", "priority"]);
+    assert_eq!(names(nav)[4..], nav_order, "{nav:?}");
+    assert_eq!(value(nav, "upgrade-insecure-requests"), "1");
+    assert_eq!(
+        value(nav, "accept"),
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+    );
+    assert_eq!(value(nav, "accept-encoding"), "gzip, deflate, br, zstd");
+    assert_eq!(value(nav, "accept-language"), "en-US,en;q=0.9");
+    assert_eq!(value(nav, "priority"), "u=0, i");
+    let mut sub_order = [&hints[..], &["user-agent", "accept"]].concat();
+    sub_order.extend(["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "referer", "accept-encoding", "accept-language", "priority"]);
+    for (path, priority) in [("/h2.css", "u=0"), ("/h2.js", "u=1")] {
+        let sub = request(path);
+        assert_eq!(names(sub)[4..], sub_order, "{sub:?}");
+        assert_eq!(value(sub, "priority"), priority, "{path}");
+        assert_eq!(value(sub, "accept-encoding"), "gzip, deflate, br, zstd", "{path}");
+    }
 }

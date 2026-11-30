@@ -1,0 +1,28 @@
+import dom.NodeId
+import js
+import js.Interp
+import js.JsError
+import js.Value
+
+fn newStaticList(it: *mut Interp, root: NodeId, nodes: []NodeId) JsError!Value {
+    let held = try wrapAll(it, nodes)
+
+    try it.push(held)
+    let list = try newList(it, LIST_STATIC, root, "")
+
+    try it.push(list)
+    try fillStaticList(scriptOf(it), js.objectOf(list), nodes)
+    try it.defineOwn(js.objectOf(list), try js.hiddenAtom(it, "__nodes"), held, js.F_WRITE | js.F_CONFIG)
+    it.pop()
+    it.pop()
+
+    return list
+}
+
+fn fillStaticList(s: *mut Script, o: u32, nodes: []NodeId) JsError!void {
+    let l = &mut s.lists.items()[listSlot(s, o) orelse return]
+
+    for h in nodes {
+        try l.items.append(h)
+    }
+}

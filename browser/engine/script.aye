@@ -525,6 +525,10 @@ pub struct Script {
     fn hasNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32) bool {
         return namedHas(self, o, key)
     }
+
+    fn ownNamedKeys(self: *mut Self, it: *mut Interp, o: u32, out: *mut List(u32), all: bool) JsError!void {
+        return listKeys(self, o, out, all)
+    }
 }
 
 /// The script of the native function's engine.
@@ -720,6 +724,7 @@ fn setUp(s: *mut Script) JsError!void {
     defer s.it.host_defined = false
 
     try js.installBuiltins(&mut s.it)
+    try js.readsBegin(&mut s.it, false)
     if js.gcStressRequested() {
         s.it.heap.threshold = 1
     }
@@ -829,6 +834,7 @@ fn setUp(s: *mut Script) JsError!void {
         let f = try s.it.newNative("moduleLoad", 4, moduleLoad)
         try js.setBackgroundLoads(&mut s.it, js.objVal(f))
     }
+    try js.readsReady(&mut s.it)
 }
 
 /// Frees the script of a page (before its document).
@@ -1191,7 +1197,6 @@ fn runCode(s: *mut Script, el: NodeId, code: []u8, parser: bool) AllocError!void
         s.written.clear()
     }
     try noteSourceUrl(s, el)
-    // An inline script's lines count from the start of the document.
     if s.page.doc.attr(el, "src") == null {
         s.it.source_line = dom.scriptLineOf(&s.page.doc, el)
     }
@@ -1419,7 +1424,6 @@ fn reportException(s: *mut Script) AllocError!void {
         script = js.lastStatementPlace(&s.it, &mut line)
     }
     var what: []u8 = "uncaught"
-    // A service worker's own page (sw/scope.js).
     if s.page.worker != 0 {
         what = "worker error"
     }

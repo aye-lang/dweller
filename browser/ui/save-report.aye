@@ -1,15 +1,8 @@
-import agent
 import net
 import perf
-import std
 import std.heap.Arena
-import std.list.List
 import std.mem.AllocError
-import std.mem.Allocator
-import std.sort
-import std.text
 
-/// Cmd+Shift+E: saves the evidence of the shown page (saveReport).
 fn reportShortcut(ui: *mut Ui, sym: i32, shift: bool) AllocError!bool {
     if !shift || sym != 'e' { return false }
 
@@ -18,257 +11,26 @@ fn reportShortcut(ui: *mut Ui, sym: i32, shift: bool) AllocError!bool {
     return true
 }
 
-/// Saves the evidence of the shown page, as `tools/daily.py run` saves a
-/// journey's (docs/plans/daily.md P0.S6), to
-/// `<profile>/reports/YYYY-MM-DD/HHMMSS-host/` (UTC, as the telemetry's
-/// day files): report.json, screen.png (the frame shown), console.log
-/// and evidence.log (the tab's last lines, report-lines.aye) and
-/// telemetry.jsonl (today's records of the page's origin). Nothing is
-/// sent anywhere. The status bar says where it went.
 fn saveReport(ui: *mut Ui) AllocError!void {
     let slot = ui.slots[ui.active] orelse return
 
     try takeLocalReportLines(ui)
     perf.telemetryFlush()
+    try saveReportTo(ui, slot, net.profileDir())
+}
 
-    ui.hover.clear()
-    ui.dirty = true
-
-    let profile = net.profileDir()
-
-    if profile.len == 0 { return ui.hover.append("Report not saved: no profile") }
+fn saveReportTo(ui: *mut Ui, slot: *mut TabSlot, profile: []u8) AllocError!void {
+    if profile.len == 0 { return showReport(ui, "Report not saved: no profile", "") }
 
     var arena = Arena.init(ui.alloc)
     defer arena.deinit()
-    let tmp = arena.allocator()
+    try saveReportFolder(ui, slot, profile, arena.allocator())
+}
 
-    let href = try reportUrl(tmp, slotUrl(slot))
-    let d = std.time.fromUnixMs(std.time.now())
+fn showReport(ui: *mut Ui, said: []u8, folder: []u8) AllocError!void {
+    ui.hover.clear()
+    ui.dirty = true
 
-    var day = text.Builder.init(tmp)
-    try appendPadded(&mut day, d.year as u64, 4)
-    try day.appendByte('-')
-    try appendPadded(&mut day, d.month as u64, 2)
-    try day.appendByte('-')
-    try appendPadded(&mut day, d.day as u64, 2)
-
-    var name = text.Builder.init(tmp)
-    try appendPadded(&mut name, d.hour as u64, 2)
-    try appendPadded(&mut name, d.minute as u64, 2)
-    try appendPadded(&mut name, d.second as u64, 2)
-    try name.appendByte('-')
-    try appendHost(&mut name, href)
-
-    let reports = try net.joinPath(tmp, profile, "reports")
-    let dated = try net.joinPath(tmp, reports, day.bytes())
-    let folder = try net.joinPath(tmp, dated, name.bytes())
-
-    if !(try net.makeDir(tmp, reports)) || !(try net.makeDir(tmp, dated)) || !(try net.makeDir(tmp, folder)) {
-        try ui.hover.append("Report not saved: cannot make ")
-
-        return ui.hover.append(folder)
-    }
-
-    var time = text.Builder.init(tmp)
-    try time.append(day.bytes())
-    try time.appendByte('T')
-    try appendPadded(&mut time, d.hour as u64, 2)
-    try time.appendByte(':')
-    try appendPadded(&mut time, d.minute as u64, 2)
-    try time.appendByte(':')
-    try appendPadded(&mut time, d.second as u64, 2)
-    try time.appendByte('Z')
-
-    var json = text.Builder.init(tmp)
-    var w = agent.Writer.init(&mut json)
-
-    try w.beginObject()
-    try w.key("url")
-    try w.string(href)
-    try w.key("title")
-    try w.string(reportTitle(slot))
-    try w.key("time")
-    try w.string(time.bytes())
-    try w.key("version")
-    try w.string(dwellerVersion())
-    try w.key("process")
-    try w.string(processMode())
-    try w.key("evidence_lines")
-    try w.int(slot.report.evidence.len() as i64)
-    try w.endObject()
-    try json.appendByte('\n')
-
-    var ok = try net.writeAtomic(tmp, try net.joinPath(tmp, folder, "report.json"), json.bytes())
-
-    saveCanvas(ui, try net.joinPath(tmp, folder, "screen.png")) catch |e| {
-        ok = false
-    }
-
-    ok = (try net.writeAtomic(tmp, try net.joinPath(tmp, folder, "console.log"), try joinedLines(tmp, slot.report.console.items()))) && ok
-    ok = (try net.writeAtomic(tmp, try net.joinPath(tmp, folder, "evidence.log"), try joinedLines(tmp, slot.report.evidence.items()))) && ok
-    ok = (try net.writeAtomic(tmp, try net.joinPath(tmp, folder, "telemetry.jsonl"), try originTelemetry(tmp, profile, day.bytes(), href))) && ok
-
-    if !ok {
-        try ui.hover.append("Report saved in part: ")
-
-        return ui.hover.append(folder)
-    }
-
-    try ui.hover.append("Report saved: ")
+    try ui.hover.append(said)
     try ui.hover.append(folder)
-}
-
-// `href` without its userinfo, query and fragment (their values can
-// hold names and tokens).
-fn reportUrl(tmp: Allocator, href: []u8) AllocError![]u8 {
-    let at = userinfoAt(href)
-    var b = text.Builder.init(tmp)
-
-    try b.append(href[..at.start])
-    try b.append(href[at.end..])
-
-    let all = b.bytes()
-    var cut: usize = 0
-
-    while cut < all.len && all[cut] != '?' && all[cut] != '#' { cut += 1 }
-
-    return all[..cut]
-}
-
-// The host of `href` in the folder's name: letters, digits, '.' and '-'
-// kept, anything else '_'; "page" when it has none (about:, file:).
-fn appendHost(b: *mut text.Builder, href: []u8) AllocError!void {
-    var i: usize = 0
-    var end: usize = 0
-
-    if text.indexOf(href, "://") |at| {
-        i = at + 3
-        end = i
-
-        while end < href.len && href[end] != '/' && href[end] != '?' && href[end] != '#' { end += 1 }
-
-        // After the userinfo, before the port.
-        var k = i
-
-        while k < end {
-            if href[k] == '@' { i = k + 1 }
-
-            k += 1
-        }
-
-        k = i
-
-        while k < end && href[k] != ':' { k += 1 }
-
-        end = k
-    }
-
-    if end <= i { return b.append("page") }
-
-    for c in href[i..end] {
-        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' {
-            try b.appendByte(c)
-        } else {
-            try b.appendByte('_')
-        }
-    }
-}
-
-fn appendPadded(b: *mut text.Builder, v: u64, width: usize) AllocError!void {
-    var digits: usize = 1
-    var x = v / 10
-
-    while x > 0 {
-        digits += 1
-        x /= 10
-    }
-
-    while digits < width {
-        try b.appendByte('0')
-        digits += 1
-    }
-
-    try b.appendUint(v)
-}
-
-// The page's title, empty without one.
-fn reportTitle(slot: *TabSlot) []u8 {
-    if slot.process |tp| { return tp.title.bytes() }
-
-    let p = slot.session.tab.page orelse return ""
-
-    return p.title
-}
-
-// The version in the user agent ("Dweller/0.1").
-fn dwellerVersion() []u8 {
-    let at = text.indexOf(net.USER_AGENT, "Dweller/") orelse return ""
-
-    return net.USER_AGENT[at + 8..]
-}
-
-fn joinedLines(tmp: Allocator, lines: [][]mut u8) AllocError![]u8 {
-    var b = text.Builder.init(tmp)
-
-    for line in lines {
-        try b.append(line)
-        try b.appendByte('\n')
-    }
-
-    return b.bytes()
-}
-
-// The records of today's telemetry files (`<profile>/telemetry/DAY*.jsonl`,
-// oldest first) whose site is the origin of `href`.
-fn originTelemetry(tmp: Allocator, profile: []u8, day: []u8, href: []u8) AllocError![]u8 {
-    var o = @zeroed([256]u8)
-    let n = perf.originOf(href, o[..])
-
-    var site = text.Builder.init(tmp)
-    try site.append("\"site\":\"")
-    try site.append(o[..n])
-    try site.appendByte('"')
-
-    var out = text.Builder.init(tmp)
-    let dir = try net.joinPath(tmp, profile, "telemetry")
-    let entries = std.fs.readDir(tmp, dir) catch |e| {
-        return out.bytes()
-    }
-
-    var names = List([]u8).init(tmp)
-
-    for e in entries.items {
-        if text.startsWith(e.name, day) && text.endsWith(e.name, ".jsonl") { try names.append(e.name) }
-    }
-
-    sort.sort([]u8, names.items(), nameBefore)
-
-    for file in names.items() {
-        let bytes = std.fs.readFile(tmp, try net.joinPath(tmp, dir, file)) catch |e| {
-            continue
-        }
-
-        var lines = text.split(bytes, "\n")
-
-        while lines.next() |line| {
-            if text.indexOf(line, site.bytes()) == null { continue }
-
-            try out.append(line)
-            try out.appendByte('\n')
-        }
-    }
-
-    return out.bytes()
-}
-
-fn nameBefore(a: []u8, b: []u8) bool {
-    var i: usize = 0
-
-    while i < a.len && i < b.len {
-        if a[i] != b[i] { return a[i] < b[i] }
-
-        i += 1
-    }
-
-    return a.len < b.len
 }

@@ -1,0 +1,42 @@
+pub fn readsKeyedLoad(it: *mut Interp, code: *BytecodeArray, pc: usize, e: *mut IcEntry, v: Value, k: Value) JsError!Value {
+    let got = try vmKeyedLoadSlow(it, e, v, k)
+
+    readsNoteKeyed(it, v, k, 1, "", readsType(it, got), readsAt(code, pc))
+
+    return got
+}
+
+pub fn readsTestIn(it: *mut Interp, code: *BytecodeArray, pc: usize, op: u8, k: Value, v: Value) JsError!Value {
+    let got = try vmSlowBinary(it, op, k, v)
+
+    readsNoteKeyed(it, v, k, 2, " ?in", readsBoolName(it, got), readsAt(code, pc))
+
+    return got
+}
+
+fn readsBoolName(it: *mut Interp, v: Value) []u8 {
+    if it.toBoolean(v) { return "true" }
+    return "false"
+}
+
+fn readsNoteKeyed(it: *mut Interp, v: Value, k: Value, bit: u8, what: []u8, type_name: []u8, at: u32) {
+    let r = it.reads orelse return
+    let o = objectOf(v)
+
+    if o == NONE { return }
+    readsEmit(it, r, readsKind(it, r, o), readsKey(it, k), bit, what, type_name, at)
+}
+
+fn readsKey(it: *mut Interp, k: Value) u32 {
+    return match k {
+        .Str { s } => it.intern(it.heap.bytes(s)) catch NONE
+        _ => NONE
+    }
+}
+
+fn readsAt(code: *BytecodeArray, pc: usize) u32 {
+    let at = bcPositionAt(code, (pc - 1) as u32)
+
+    if at < 0 { return 0 }
+    return at as u32
+}

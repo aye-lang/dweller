@@ -1,0 +1,15 @@
+fn noteFaultSite(it: *mut Interp, code: *BytecodeArray, pc: u32) {
+    let o = objectOf(it.exception)
+
+    if !isUnplacedError(it, o) { return }
+    noteFaultAt(it, o, bcPositionAt(code, pc))
+}
+
+fn noteFaultAt(it: *mut Interp, o: u32, at: i64) {
+    if at < 0 || chunkUrlAt(it, at as u32) == 0 { return }
+    it.heap.obj(o).data = ObjData.SiteAt { at: at as u32 }
+}
+
+fn isUnplacedError(it: *Interp, o: u32) bool {
+    return o != NONE && it.heap.obj(o).class == Class.Error && (it.heap.obj(o).data is .None)
+}

@@ -1,0 +1,27 @@
+import std.map.IntMap
+
+pub var reads_on: bool = false
+
+struct Reads {
+    prefix: []u8
+    interface_of: IntMap(u32, u32)
+    platform_globals: IntMap(u32, u8)
+    builtin_globals: IntMap(u32, u8)
+    written: IntMap(u64, u8)
+    global_atom: u32
+
+    fn deinit(self: *mut Self) {
+        self.interface_of.deinit()
+        self.platform_globals.deinit()
+        self.builtin_globals.deinit()
+        self.written.deinit()
+    }
+}
+
+fn freeReads(it: *mut Interp) {
+    if it.reads |r| {
+        r.deinit()
+        it.alloc.destroy(r)
+        it.reads = null
+    }
+}

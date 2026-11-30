@@ -1,0 +1,12 @@
+const key = Symbol.for("handoff");
+const hidden = Symbol("hidden");
+const handle = { refresh: 1 };
+handle[key] = () => "lease";
+Object.defineProperty(handle, hidden, { value: 2, enumerable: false });
+const spread = { ...handle };
+console.log(typeof spread[key], spread[key](), hidden in spread);
+const assigned = Object.assign({}, handle);
+console.log(typeof assigned[key], assigned[key](), hidden in assigned);
+const { refresh, ...rest } = handle;
+console.log(refresh, typeof rest[key], hidden in rest);
+console.log(Reflect.ownKeys({ b: 1, [key]: 2, a: 3, ...{ [hidden]: 4 } }).map(String).join(","));

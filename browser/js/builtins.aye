@@ -329,6 +329,7 @@ fn objectAssign(it: *mut Interp, a: Args) JsError!Value {
         let keys = try it.keyList()
         defer it.releaseKeys(keys)
         try it.ownKeys(o, keys, false)
+        try ownEnumSymbolKeys(it, o, keys)
         for k in keys.items() {
             let v = try it.getProp(objVal(o), k)
             try it.push(v)
@@ -744,6 +745,9 @@ fn objectGetOwnPropertyDescriptor(it: *mut Interp, a: Args) JsError!Value {
     let key = try it.toKey(it.arg(a, 1))
     let r = try ownDescriptor(it, o, key)
     it.pop()
+    if reads_on {
+        readsNoteDescriptor(it, o, key, r)
+    }
     return r
 }
 

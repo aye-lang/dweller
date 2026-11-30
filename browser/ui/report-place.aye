@@ -1,0 +1,30 @@
+import net
+import std
+import std.mem.AllocError
+import std.mem.Allocator
+
+struct ReportPlace {
+    tmp: Allocator
+    profile: []u8
+    href: []u8
+    time: []u8
+    day: []u8
+    folder: []u8
+}
+
+fn reportPlace(tmp: Allocator, profile: []u8, href: []u8) AllocError!ReportPlace {
+    let at = std.time.fromUnixMs(std.time.now())
+    let time = try wholeSecond(at).formatRfc3339(tmp)
+    let day = time[..std.mem.indexOf(time, 'T').?]
+    let folder = try net.joinPath(tmp, try net.joinPath(tmp, try net.joinPath(tmp, profile, "reports"), day), try folderName(tmp, at, href))
+
+    return ReportPlace { tmp: tmp, profile: profile, href: href, time: time, day: day, folder: folder }
+}
+
+fn wholeSecond(at: std.time.DateTime) std.time.DateTime {
+    var whole = at
+
+    whole.millis = 0
+
+    return whole
+}

@@ -1,0 +1,20 @@
+import js
+import js.JsError
+import std.list.List
+import std.map.IntMap
+
+fn addNamedKey(s: *mut Script, o: u32, name: []u8, seen: *mut IntMap(u32, bool), out: *mut List(u32)) JsError!void {
+    if name.len == 0 {
+        return
+    }
+
+    let it = &mut s.it
+    let key = try it.intern(name)
+
+    if seen.contains(key) || it.heap.atoms.indexOf(key) != js.NONE || it.hasProperty(it.heap.obj(o).proto, key) || it.heap.findProp(o, key) != null {
+        return
+    }
+
+    try seen.put(key, true)
+    try out.append(key)
+}

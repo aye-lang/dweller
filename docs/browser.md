@@ -210,6 +210,81 @@ its card in `docs/plans/cards/`:
   [--timeout S]` runs one testharness.js page, `dweller js --test262
   FILE` one test262 file; `tools/conformance.py` runs the areas.
 
+## Identity
+
+`net/` is the one place for the browser's identity: the User-Agent
+(the request header, `navigator.userAgent` and `appVersion` in pages
+and workers, `net/append-user-agent.aye`) and the UA client hints (the
+`Sec-CH-UA*` request headers, `net/client-hint-headers.aye`;
+`navigator.userAgentData`, from `net/append-identity-json.aye` through
+navigator-id.js). It is what Chrome shows on a Mac, and Dweller names
+itself last (`Dweller/` and `DWELLER_VERSION` in the User-Agent, a
+`Dweller` brand). `CHROME_MAJOR` follows Chrome stable. The brands
+(`net/brand.aye`) are Chromium's list with its GREASE brand, then
+Dweller; a brand without a full version gives its major and `.0.0.0`.
+`architecture` is the machine the process runs as, which is the build
+target's (an x86_64 build under Rosetta runs as x86_64);
+`platformVersion` is the macOS version with three parts (`15.5.0`), as
+Chrome gives it, and empty off macOS. Only the low-entropy hints are
+sent (`Sec-CH-UA`, `-Mobile`, `-Platform`), to trustworthy URLs only,
+as Sec-Fetch-*; the high-entropy ones a server asks for with Accept-CH
+are not sent yet.
+
+On the wire a request is Chrome's (P1.S4c). Dweller gives libcurl every
+header in Chrome's order (`requestHeaders`, `net/http.aye`): the kept
+Basic Authorization, the `Sec-CH-UA*` hints, Origin, the request's own
+headers and its Content-Type, `Upgrade-Insecure-Requests: 1` (documents),
+User-Agent, Accept, `Sec-Fetch-Site`, `-Mode`, `-User`, `-Dest`,
+Referer, Accept-Encoding (`gzip, deflate, br, zstd`, which libcurl
+decodes), Accept-Language (as `navigator.languages`), Cookie, Priority.
+Priority (`net/priority-of.aye`) and the HTTP/2 stream weight
+(`net/stream-weight.aye`) follow Blink's load priority of the request's
+kind: a document `u=0, i` (weight 256), a sheet or a font `u=0` (256),
+a script or a worker `u=1` (220), a fetch `u=1, i` (220), an image,
+audio or video `i` (147); libcurl sends Priority on HTTP/2 only, as
+Chrome. Accept names only the image formats Dweller decodes: WebP and
+SVG of Chrome's list, not AVIF, APNG or JPEG XL. The HTTP/2 frames
+(SETTINGS, the windows, pseudo-header order, HEADERS priority) come
+from our patches of libcurl and nghttp2 (`third_party/net/README.md`).
+A WebSocket handshake (HTTP/1.1) has Chrome's order too
+(`net/handshake-lines.aye`, `net/socket-request.aye`).
+
+A redirect's target (`net/redirect-target.aye`) is libcurl's
+CURLINFO_REDIRECT_URL but with the Location's user name and password
+kept (libcurl 8.23 drops them, 8.7 did not): Fetch needs them, as a
+CORS redirect to a URL with credentials fails. The Location is resolved
+against the request's URL as libcurl does.
+
+## Scripted window input (`--events`)
+
+Headless tests of the window feed `--events "..."` to the same handler
+as SDL's events, one space-separated word at a time, after the first
+frame (`browser/ui/script.aye`):
+
+| Word | What it does |
+|---|---|
+| `key:NAME` | A key down. NAME is a letter or `return`, `escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown`, `space`, `tab`, `[` or `]`, or a KeyboardEvent.code (`KeyW`, `ShiftLeft`, `ArrowUp`, `Numpad5`, `F5`). Prefixes `cmd+`, `shift+`, `alt+` and `ctrl+` add modifiers (`key:cmd+f`); `repeat+` makes it an auto-repeated key down. |
+| `keyup:NAME` | A key goes up (the same names and prefixes). |
+| `text:STRING` | Typed text (`_` stands for a space). |
+| `click:X,Y` | A left click at a window point; `click:X,Y,right` (or `middle`) presses another button. |
+| `move:X,Y` | The mouse moves there; `move:X,Y,DX,DY` gives the relative motion (SDL's xrel and yrel, what movementX/Y report; without it the motion from the last position). |
+| `release:X,Y` | Releases the left button (after a slider drag); `release:X,Y,right` releases another button. |
+| `window:NAME` | A window event: `hidden`, `shown`, `blur`, `leave`. |
+| `wheel:Y` | A wheel event of SDL's deltas (negative: down); a whole Y is that many notches of a wheel, a fractional one a trackpad's delta (10 px a unit). |
+| `wheel:X,Y` | The same with X (positive: right); `,flipped` after Y sets SDL_MOUSEWHEEL_FLIPPED (natural scrolling: the deltas are already inverted). |
+| `agents:N` | No event: the words after it wait until agents made N requests (`--agent-socket`, `agents.aye`). |
+| `pause:N`, `resume:N`, `stop:N` | The person pauses Space N (`--spaces`, `spaces.aye`), resumes it, or stops it. |
+| `frame` | No event: the words after it wait for the next frame (with `--frames`). |
+| `painted` | No event: the words after it wait until the page was painted for the first time (the `ui_first_paint` record; with `--frames`). |
+| `find:SEL` | No event: the words after it wait until the shown tab's document has an element that matches CSS selector SEL and whose border box is not empty; the centre of that box (a window point) is kept (`script: found SEL at X,Y after N ms` on stderr). |
+| `click:found` | A left click at the point `find:` kept (without one: a miss). |
+| `until:JS` | No event: the words after it wait until expression JS is truthy in the shown tab's page (`script: until JS after N ms`). |
+| `timeout:MS` | How long a later `find:` or `until:` waits (15000 by default); when it passes, `script: miss find:SEL after N ms` (or `until:JS`) and no later word runs. |
+
+SEL and JS are percent-encoded (`%20` a space, `%25` a `%`): a space
+ends a word. `--state` prints the tab's state when the window closes,
+and `--save FILE.png` writes the last frame.
+
 ## Telemetry
 
 The person's window, its Spaces, and any run with `DWELLER_PROFILE`
@@ -255,6 +330,36 @@ failed load's kind and status, a decode's format and error, a slow
 loop's largest phase, a crash's signal and top frame), and ranks them
 by count times sites affected, then lists each site's median first
 paint, load and scroll frame times.
+
+### What page scripts read (`DWELLER_READS`)
+
+For the bot checks (Cloudflare, Kasada) that refuse Dweller: with
+`DWELLER_READS=1`, each property read on a platform object and each
+global name lookup by page script is written to stderr once per
+(object kind, name), with the type of the value and the URL (no query)
+of the script of the first read:
+
+    reads: Navigator.webdriver -> boolean @ https://example.com/x.js
+    reads: global.chrome -> undefined @ https://example.com/x.js
+    reads: Navigator.webdriver ?in -> true @ https://example.com/x.js
+    reads: Navigator.webdriver ?desc -> undefined @ https://example.com/x.js
+
+A worker writes `reads(worker): `; `daily.py` copies the lines to
+`reads.log`. The kind of an object is the interface of the first object
+of its prototype chain that the platform made (the prototypes of the
+global constructors and the global singletons such as `screen`),
+before an object with its own `constructor` (the page's classes, object
+literals and arrays end there). Reads by the engine's built-in JS are
+not written.
+
+The switch costs nothing on the fast paths: it is checked only on an
+inline-cache miss. While it is on, a property cache stays megamorphic
+and a global load finds no cached cell, so every read reaches the slow
+path once. An engine without the platform's set-up writes nothing.
+
+Not covered: `hasOwnProperty`, `Object.getOwnPropertyNames`, keyed reads
+with a number or symbol key, and objects that getters return without
+an interface.
 
 ## Fuzzing
 
@@ -445,7 +550,7 @@ are in `browser/COMPILER_GAPS.md`.
   Golden PNGs (`browser/tests/paint/`, fixed font, compared byte for
   byte), PNG checks, and headless window tests (SDL's dummy driver,
   `--frames N` with scripted `--events`, `--state`, `--save`; see
-  `browser/ui/script.aye`). The interactive checks are in
+  "Scripted window input" above). The interactive checks are in
   `docs/browser-manual-checklist.md`. Simplifications: positioned boxes
   are painted after the rest of their layer in z-index order (negative
   ones first) and hit testing searches in the reverse order (since B8

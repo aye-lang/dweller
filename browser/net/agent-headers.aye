@@ -1,0 +1,21 @@
+import std.text
+
+fn agentHeaders(list: ?*mut CurlList, h: *mut text.Builder, req: Request) FetchError!?*mut CurlList {
+    var more = list
+
+    if req.kind == Kind.Document {
+        try h.append("Upgrade-Insecure-Requests: 1")
+        more = try addHeader(more, h)
+    }
+
+    try h.append("User-Agent: ")
+    try appendUserAgent(h)
+    more = try addHeader(more, h)
+
+    if hasHeader(req.headers, "accept") { return more }
+
+    try h.append("Accept: ")
+    try h.append(acceptOf(req.kind))
+
+    return addHeader(more, h)
+}

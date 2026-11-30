@@ -52,7 +52,6 @@ let CURLOPT_POSTFIELDSIZE: i32 = 60
 let CURLOPT_NOBODY: i32 = 44
 let CURLOPT_CUSTOMREQUEST: i32 = 10036
 let CURLOPT_URL: i32 = 10002
-let CURLOPT_USERAGENT: i32 = 10018
 let CURLOPT_NOSIGNAL: i32 = 99
 let CURLOPT_ACCEPT_ENCODING: i32 = 10102
 let CURLOPT_LOW_SPEED_LIMIT: i32 = 19
@@ -67,9 +66,6 @@ let CURLINFO_RESPONSE_CODE: i32 = 2097154
 let CURLINFO_CONTENT_TYPE: i32 = 1048594
 let CURLINFO_REDIRECT_URL: i32 = 1048607
 
-/// The User-Agent: what sites expect of a desktop browser, and the
-/// browser's own name.
-pub let USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1"
 let ACCEPT_LANGUAGE = "en-US,en;q=0.9"
 let MAX_REDIRECTS: i64 = 20
 let CONNECT_TIMEOUT_MS: i64 = 10000
@@ -288,6 +284,8 @@ fn transfer(alloc: Allocator, curl: *mut Curl, target: *Url, req: Request, s: ?*
     var sent = req
     var kept = text.Builder.init(alloc)
     defer kept.deinit()
+    var moved_to = text.Builder.init(alloc)
+    defer moved_to.deinit()
     var credentials_dropped = false
     var tainted = false
     var hops: i64 = 0
@@ -341,9 +339,9 @@ fn transfer(alloc: Allocator, curl: *mut Curl, target: *Url, req: Request, s: ?*
             try here.append(at.withoutFragment())
             continue
         }
-        var location: ?[*]u8 = null
-        curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &mut location)
-        let next = location orelse break
+        if !(try redirectTarget(curl, &mut moved_to)) {
+            break
+        }
         if status != 301 && status != 302 && status != 303 && status != 307 && status != 308 {
             break
         }
@@ -351,7 +349,7 @@ fn transfer(alloc: Allocator, curl: *mut Curl, target: *Url, req: Request, s: ?*
         if hops > MAX_REDIRECTS {
             return FetchError.TooManyRedirects
         }
-        let moved = next[0..strlen(next)]
+        let moved = moved_to.bytes()
         if !text.startsWith(moved, "http://") && !text.startsWith(moved, "https://") {
             return FetchError.Unsupported
         }
@@ -432,8 +430,8 @@ fn prepare(alloc: Allocator, curl: *mut Curl, address: [*]u8, at: *Url, req: Req
     sink.partition = req.partition
     let headers = try requestHeaders(alloc, at, req, post, s, sink.context, site)
     curl_easy_setopt(curl, CURLOPT_URL, address)
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT.ptr)
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "".ptr)
+    curl_easy_setopt(curl, CURLOPT_STREAM_WEIGHT, streamWeight(req.kind))
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, CONNECT_TIMEOUT_MS)
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1 as i64)
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, stallSeconds())
@@ -487,23 +485,25 @@ fn storeCookies(s: ?*mut Session, at: *Url, sink: *Sink) AllocError!void {
     }
 }
 
-// The headers of a request to `at` besides the User-Agent, the cookies
-// of `context` (a list for libcurl; null when there is none).
+// The headers of a request to `at` in Chrome's order, the cookies of
+// `context` among them (a list for libcurl; null when there is none).
 fn requestHeaders(alloc: Allocator, at: *Url, req: Request, post: ?*Body, s: ?*mut Session, context: Context, site: FetchSite) FetchError!?*mut CurlList {
     var list: ?*mut CurlList = null
     errdefer curl_slist_free_all(list)
     var h = text.Builder.init(alloc)
     defer h.deinit()
-    if !hasHeader(req.headers, "accept") {
-        try h.append("Accept: ")
-        try h.append(acceptOf(req.kind))
+    if s != null && !hasHeader(req.headers, "authorization") && try authHeader(at, &mut h) {
         list = try addHeader(list, &mut h)
     }
-    if !hasHeader(req.headers, "accept-language") {
-        try h.append("Accept-Language: ")
-        try h.append(ACCEPT_LANGUAGE)
+    h.clear()
+    list = try clientHintHeaders(list, &mut h, at)
+    try originHeader(alloc, req, at, &mut h)
+    if h.len() > 0 {
         list = try addHeader(list, &mut h)
     }
+    list = try ownHeaders(list, &mut h, req, post)
+    list = try agentHeaders(list, &mut h, req)
+    list = try secFetchHeaders(list, &mut h, req, at, site)
     try h.append("Referer: ")
     let before = h.len()
     try referrerOf(alloc, req.referrer, referrerPolicyOf(req), at, &mut h)
@@ -511,15 +511,7 @@ fn requestHeaders(alloc: Allocator, at: *Url, req: Request, post: ?*Body, s: ?*m
         list = try addHeader(list, &mut h)
     }
     h.clear()
-    try originHeader(alloc, req, at, &mut h)
-    if h.len() > 0 {
-        list = try addHeader(list, &mut h)
-    }
-    list = try secFetchHeaders(list, &mut h, req, at, site)
-    if s != null && !hasHeader(req.headers, "authorization") && try authHeader(at, &mut h) {
-        list = try addHeader(list, &mut h)
-    }
-    h.clear()
+    list = try negotiationHeaders(list, &mut h, req)
     if jarOf(s, req.partition) |jar| {
         try h.append("Cookie: ")
         let mark = h.len()
@@ -529,29 +521,7 @@ fn requestHeaders(alloc: Allocator, at: *Url, req: Request, post: ?*Body, s: ?*m
         }
         h.clear()
     }
-    // A redirect that dropped the body drops the headers that describe it.
-    let dropped = post == null && req.body != null
-    var lines = text.split(req.headers, "\n")
-    while lines.next() |line| {
-        if line.len == 0 || (dropped && isBodyHeader(headerName(line))) {
-            continue
-        }
-        try h.append(line)
-        list = try addHeader(list, &mut h)
-    }
-    if post |b| {
-        // libcurl sends application/x-www-form-urlencoded by itself;
-        // other types need a header, and no type an empty one.
-        if !hasHeader(req.headers, "content-type") && !text.eql(b.content_type, "application/x-www-form-urlencoded") {
-            try h.append("Content-Type:")
-            if b.content_type.len > 0 {
-                try h.appendByte(' ')
-                try h.append(b.content_type)
-            }
-            list = try addHeader(list, &mut h)
-        }
-    }
-    return list
+    return priorityHeader(list, &mut h, req)
 }
 
 // The name of the header line "name: value".
@@ -594,9 +564,9 @@ fn addHeader(list: ?*mut CurlList, h: *mut text.Builder) FetchError!?*mut CurlLi
 
 fn acceptOf(kind: Kind) []u8 {
     return match kind {
-        .Document => "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        .Document => "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
         .Style => "text/css,*/*;q=0.1"
-        .Image => "image/webp,image/png,image/gif,image/jpeg,image/svg+xml,image/*;q=0.8,*/*;q=0.5"
+        .Image => "image/webp,image/svg+xml,image/*,*/*;q=0.8"
         .Script, .Other, .Font, .Worker, .Audio, .Video => "*/*"
     }
 }

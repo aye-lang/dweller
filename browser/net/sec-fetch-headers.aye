@@ -15,14 +15,14 @@ fn secFetchHeaders(list: ?*mut CurlList, h: *mut text.Builder, req: Request, at:
     try h.append("Sec-Fetch-Mode: ")
     try h.append(secFetchMode(req))
     more = try addHeader(more, h)
-    try h.append("Sec-Fetch-Dest: ")
-    try h.append(secFetchDest(req))
-    more = try addHeader(more, h)
 
     if req.kind == Kind.Document && req.top.len == 0 && (req.user_activated || site == FetchSite.None) {
         try h.append("Sec-Fetch-User: ?1")
         more = try addHeader(more, h)
     }
 
-    return more
+    try h.append("Sec-Fetch-Dest: ")
+    try h.append(secFetchDest(req))
+
+    return addHeader(more, h)
 }

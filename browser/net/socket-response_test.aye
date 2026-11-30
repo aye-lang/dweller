@@ -16,8 +16,8 @@ test "socketRequest writes the opening handshake" {
     var out = text.Builder.init(@testAllocator())
     defer out.deinit()
 
-    try socketRequest(&mut out, &at, "KEY", "chat, superchat", "Origin: http://a.test\nCookie: a=1")
-    @expectEqual("GET /chat?room=1 HTTP/1.1\r\nHost: example.test:8080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: KEY\r\nSec-WebSocket-Protocol: chat, superchat\r\nOrigin: http://a.test\r\nCookie: a=1\r\n\r\n", out.bytes())
+    try socketRequest(&mut out, &at, "KEY", "chat, superchat", "Upgrade: websocket\nOrigin: http://a.test\nCookie: a=1")
+    @expectEqual("GET /chat?room=1 HTTP/1.1\r\nHost: example.test:8080\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nOrigin: http://a.test\r\nCookie: a=1\r\nSec-WebSocket-Key: KEY\r\nSec-WebSocket-Protocol: chat, superchat\r\n\r\n", out.bytes())
 }
 
 test "socketResponse accepts only a matching 101" {

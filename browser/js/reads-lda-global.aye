@@ -1,0 +1,17 @@
+pub fn readsLdaGlobal(it: *mut Interp, id: u32) JsError!Value {
+    let r = it.reads orelse return readsReadGlobal(it, id)
+
+    if !(try readsGlobalHas(it, id)) { readsNoteGlobal(it, r, id, false, "undefined") }
+    let v = try readsReadGlobal(it, id)
+
+    readsNoteGlobal(it, r, id, true, readsType(it, v))
+
+    return v
+}
+
+fn readsReadGlobal(it: *mut Interp, id: u32) JsError!Value {
+    return match it.ast.node(id) {
+        .Ident { name, depth, slot, .. } => it.readIdent(id, name, depth, slot)
+        _ => unreachable
+    }
+}

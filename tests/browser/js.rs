@@ -611,7 +611,7 @@ fn worker_trusted_events() {
 
 /// A worker's `navigator` is a `WorkerNavigator` whose NavigatorID,
 /// NavigatorLanguage, NavigatorOnLine and hardwareConcurrency members
-/// equal the window's `navigator`, with no `userAgentData`.
+/// equal the window's `navigator`, and a `userAgentData`.
 #[test]
 fn worker_navigator() {
     check_worker_page("navigator", false);

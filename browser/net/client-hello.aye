@@ -1,0 +1,77 @@
+extern struct SslCtx {}
+extern struct Ssl {}
+extern struct CryptoBuffer {}
+
+extern fn SSL_CTX_set_grease_enabled(ctx: *mut SslCtx, enabled: i32)
+extern fn SSL_CTX_set_grease_sigalgs_enabled(ctx: *mut SslCtx, enabled: i32)
+extern fn SSL_CTX_set_permute_extensions(ctx: *mut SslCtx, enabled: i32)
+extern fn SSL_CTX_enable_ocsp_stapling(ctx: *mut SslCtx)
+extern fn SSL_CTX_enable_signed_cert_timestamps(ctx: *mut SslCtx)
+extern fn SSL_CTX_clear_options(ctx: *mut SslCtx, options: u32) u32
+extern fn SSL_CTX_set1_requested_trust_anchors(ctx: *mut SslCtx, ids: [*]u8, len: usize) i32
+extern fn SSL_CTX_add_cert_compression_alg(ctx: *mut SslCtx, alg: u16, compress: ?[*]u8, decompress: fn(*mut Ssl, *mut ?*mut CryptoBuffer, usize, [*]u8, usize) i32) i32
+extern fn CRYPTO_BUFFER_alloc(out: *mut ?[*]u8, len: usize) ?*mut CryptoBuffer
+extern fn CRYPTO_BUFFER_free(b: *mut CryptoBuffer)
+extern fn BrotliDecoderDecompress(in_len: usize, in: [*]u8, out_len: *mut usize, out: [*]u8) i32
+
+let CURLOPT_SSL_CIPHER_LIST: i32 = 10083
+let CURLOPT_SSL_EC_CURVES: i32 = 10298
+let CURLOPT_SSL_SIGNATURE_ALGORITHMS: i32 = 10328
+let CURLOPT_SSL_CTX_FUNCTION: i32 = 20108
+let CURLE_SSL_CONNECT_ERROR: i32 = 35
+
+// chromium: net/socket/ssl_client_socket_impl.cc
+let CHROME_CIPHERS = "ALL:!aPSK:!ECDSA+SHA1:!3DES"
+let CHROME_GROUPS = "X25519MLKEM768:X25519:P-256:P-384"
+let CHROME_SIGALGS = "mldsa44:mldsa65:mldsa87:ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:rsa_pss_rsae_sha512:rsa_pkcs1_sha512"
+
+let SSL_OP_NO_TICKET: u32 = 0x4000
+let TLSEXT_CERT_COMPRESSION_BROTLI: u16 = 2
+let BROTLI_DECODER_RESULT_SUCCESS: i32 = 1
+
+fn setClientHello(curl: *mut Curl) {
+    curl_easy_setopt(curl, CURLOPT_SSL_CIPHER_LIST, CHROME_CIPHERS.ptr)
+    curl_easy_setopt(curl, CURLOPT_SSL_EC_CURVES, CHROME_GROUPS.ptr)
+    curl_easy_setopt(curl, CURLOPT_SSL_SIGNATURE_ALGORITHMS, CHROME_SIGALGS.ptr)
+    curl_easy_setopt(curl, CURLOPT_SSL_CTX_FUNCTION, onSslCtx)
+}
+
+// https://curl.se/libcurl/c/CURLOPT_SSL_CTX_FUNCTION.html
+fn onSslCtx(curl: *mut Curl, ctx: *mut SslCtx, user: ?[*]u8) i32 {
+    setGrease(ctx)
+    askServerData(ctx)
+    if SSL_CTX_add_cert_compression_alg(ctx, TLSEXT_CERT_COMPRESSION_BROTLI, null, decompressBrotli) != 1 { return CURLE_SSL_CONNECT_ERROR }
+    if SSL_CTX_set1_requested_trust_anchors(ctx, "".ptr, 0) != 1 { return CURLE_SSL_CONNECT_ERROR }
+    return 0
+}
+
+// https://www.rfc-editor.org/rfc/rfc8701
+fn setGrease(ctx: *mut SslCtx) {
+    SSL_CTX_set_grease_enabled(ctx, 1)
+    SSL_CTX_set_grease_sigalgs_enabled(ctx, 1)
+    SSL_CTX_set_permute_extensions(ctx, 1)
+}
+
+fn askServerData(ctx: *mut SslCtx) {
+    SSL_CTX_enable_ocsp_stapling(ctx)
+    SSL_CTX_enable_signed_cert_timestamps(ctx)
+    _ = SSL_CTX_clear_options(ctx, SSL_OP_NO_TICKET)
+}
+
+// https://www.rfc-editor.org/rfc/rfc8879
+fn decompressBrotli(ssl: *mut Ssl, out: *mut ?*mut CryptoBuffer, len: usize, data: [*]u8, data_len: usize) i32 {
+    var bytes: ?[*]u8 = null
+    let buffer = CRYPTO_BUFFER_alloc(&mut bytes, len) orelse return 0
+    let at = bytes orelse return 0
+    var got = len
+
+    if BrotliDecoderDecompress(data_len, data, &mut got, at) != BROTLI_DECODER_RESULT_SUCCESS || got != len {
+        CRYPTO_BUFFER_free(buffer)
+
+        return 0
+    }
+
+    out.* = buffer
+
+    return 1
+}

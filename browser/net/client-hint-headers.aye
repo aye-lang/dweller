@@ -1,0 +1,22 @@
+import std.text
+import url.Url
+
+// https://wicg.github.io/ua-client-hints/#http-ua-hints
+fn clientHintHeaders(list: ?*mut CurlList, h: *mut text.Builder, at: *Url) FetchError!?*mut CurlList {
+    if !trustworthyUrl(at) {
+        return list
+    }
+
+    try h.append("Sec-CH-UA: ")
+    try appendSecChUa(h)
+
+    var more = try addHeader(list, h)
+
+    try h.append("Sec-CH-UA-Mobile: ?0")
+    more = try addHeader(more, h)
+    try h.append("Sec-CH-UA-Platform: \"")
+    try h.append(UA_PLATFORM)
+    try h.appendByte('"')
+
+    return addHeader(more, h)
+}

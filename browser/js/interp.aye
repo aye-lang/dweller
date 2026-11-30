@@ -63,8 +63,6 @@ pub struct Frame {
     this_obj: u32
     // The `new.target` of the call (NONE for a plain call).
     new_target: u32
-    // The call node that made the frame (Interp.call_site when it was
-    // not a call of the dispatch loop), for error-site.aye.
     site: u32
 }
 
@@ -88,6 +86,7 @@ pub interface Host {
     fn getNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32) JsError!Value
     fn setNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32, v: Value) JsError!bool
     fn hasNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32) bool
+    fn ownNamedKeys(self: *mut Self, it: *mut Interp, o: u32, out: *mut List(u32), all: bool) JsError!void
 }
 
 /// A host object tag with this bit has named properties (see Host).
@@ -292,13 +291,8 @@ pub struct Interp {
     script_strict: bool = false
     // Where an uncaught exception came from (telemetry): the statement
     // that ran last, and for each parsed source its start in
-    // `ast.source`, its URL (`source_url` when it was parsed) and the
-    // line of its document it starts on (`source_line`, taken by the next
-    // source parsed; 0 for line 1: an inline script's lines count from
-    // the start of the HTML document).
+    // `ast.source` and its URL (`source_url` when it was parsed).
     last_stmt: u32 = 0
-    // The call node of the native or recursive call running (0 for none),
-    // for error-site.aye.
     call_site: u32 = 0
     source_url: u32 = 0
     source_line: u32 = 0
@@ -312,6 +306,7 @@ pub struct Interp {
     eval_site: u32 = NONE
     native_profile: ?*mut NativeProfile = null
     native_profile_checked: bool = false
+    reads: ?*mut Reads = null
 
     pub fn create(alloc: Allocator) JsError!Interp {
         var it = Interp {
@@ -423,6 +418,7 @@ pub struct Interp {
     pub fn deinit(self: *mut Self) {
         vmDeinit(self)
         freeNativeProfile(self)
+        freeReads(self)
         self.import_meta.deinit()
         self.chunk_starts.deinit()
         self.chunk_urls.deinit()
@@ -1545,6 +1541,9 @@ pub struct Interp {
         }
         try ownFunctionKeys(self, o)
         let first = out.len()
+        if cls == Class.Host && self.namedHost(o) {
+            try self.host.?.ownNamedKeys(self, o, out, all)
+        }
         if cls == Class.TypedArray {
             let n = typedLen(self, o)
             for i in 0..n {
@@ -2811,6 +2810,7 @@ pub struct Interp {
             }
             .Obj { o: from } => {
                 try self.ownKeys(from, keys, false)
+                try ownEnumSymbolKeys(self, from, keys)
             }
             _ => {
                 return
@@ -2890,6 +2890,7 @@ pub struct Interp {
         defer p.tmp.deinit()
         p.strict = self.eval_site != NONE && self.eval_site % 2 == 1
         var root: u32 = 0
+        let first = self.ast.nodes.len()
         if module {
             root = p.moduleProgram() catch |e| {
                 try self.syntaxError(message.bytes())
@@ -2897,6 +2898,12 @@ pub struct Interp {
             }
         } else {
             root = p.program() catch |e| {
+                try self.syntaxError(message.bytes())
+                return JsError.Thrown
+            }
+        }
+        if self.eval_site != NONE {
+            evalPrivateNames(&mut p, first, self.eval_site / 2) catch |e| {
                 try self.syntaxError(message.bytes())
                 return JsError.Thrown
             }
@@ -2936,8 +2943,12 @@ pub struct Interp {
                 return JsError.Thrown
             }
         }
+        var fresh = emptyPropCache()
+        if reads_on {
+            fresh.slot = NONE
+        }
         while self.prop_caches.len() < self.ast.nodes.len() {
-            try self.prop_caches.append(emptyPropCache())
+            try self.prop_caches.append(fresh)
         }
         try self.heap.growEnv(self.glex, self.globals.count)
         for name in r.top_vars.items() {

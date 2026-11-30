@@ -1,0 +1,31 @@
+import std.text
+
+fn privateNameOf(p: *Parser, n: Node) u32 {
+    var a = NONE
+
+    match n {
+        .Member { name, .. } => {
+            a = name
+        }
+
+        .Str { atom } => {
+            a = atom
+        }
+
+        .ClassElem { key, computed, .. } => {
+            if !computed {
+                a = key
+            }
+        }
+
+        _ => {}
+    }
+
+    if a == NONE || !isRawPrivateName(p.atoms.name(a)) { return NONE }
+
+    return a
+}
+
+fn isRawPrivateName(s: []u8) bool {
+    return s.len > 1 && s[0] == PRIVATE_NAME_MARK && text.indexOf(s[1..], "\x01") == null
+}

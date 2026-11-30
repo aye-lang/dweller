@@ -10,7 +10,9 @@ as `--events` words of browser/ui/script.aye and writes the evidence to
 <out>/<date>/<journey>/: result.json, screen.png, stderr.log, console.log,
 evidence.log (the `evidence:` lines: HTTP errors, unhandled rejections,
 worker errors; their count is result.json's evidence_lines) and
-telemetry.jsonl. result.json also has each click, type, key and compose
+telemetry.jsonl; with DWELLER_READS set (it goes to the window), also
+reads.log (the `reads:` lines: what page scripts read on platform
+objects, browser/js/reads.aye). result.json also has each click, type, key and compose
 step's ms from its input to the frame that shows it (`steps`), their p95
 and the loops over 100 ms after the first paint (see timing). A `go` path that is not a URL is taken from the
 current directory. Exit 1 when a journey failed.
@@ -316,6 +318,9 @@ def run_journey(args, journey, folder):
         evidence = [line for line in stderr.splitlines() if line.startswith("evidence: ")]
         (folder / "evidence.log").write_text("".join(line + "\n" for line in evidence))
         result["evidence_lines"] = len(evidence)
+        if os.environ.get("DWELLER_READS"):
+            reads = [line for line in stderr.splitlines() if line.startswith(("reads: ", "reads(worker): "))]
+            (folder / "reads.log").write_text("".join(line + "\n" for line in reads))
         result.update(timing(journey, words, stderr))
         # The copy has no telemetry of its own: every line is this run's.
         (folder / "telemetry.jsonl").write_text("".join(p.read_text() for p in sorted((profile / "telemetry").glob("*.jsonl"))))

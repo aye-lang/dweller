@@ -1,0 +1,15 @@
+fn callerNode(it: *Interp, api: *mut bool) u32 {
+    let frames = it.frames.items()
+    var k = frames.len
+    var cand = it.call_site
+
+    while true {
+        if isPageNode(it, cand) { return cand }
+        if k == 0 { return 0 }
+        if cand != 0 { api.* = true }
+        k -= 1
+        cand = frames[k].site
+    }
+
+    return 0
+}

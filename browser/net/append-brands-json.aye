@@ -1,0 +1,27 @@
+import std.mem.AllocError
+import std.text
+
+fn appendBrandsJson(out: *mut text.Builder, full_versions: bool) AllocError!void {
+    try out.appendByte('[')
+
+    for i in 0..BRANDS.len {
+        if i > 0 { try out.appendByte(',') }
+
+        try out.append("{\"brand\":\"")
+        try out.append(BRANDS[i].name)
+        try out.append("\",\"version\":\"")
+
+        if !full_versions {
+            try out.append(BRANDS[i].major)
+        } else if BRANDS[i].full_version |version| {
+            try out.append(version)
+        } else {
+            try out.append(BRANDS[i].major)
+            try out.append(".0.0.0")
+        }
+
+        try out.append("\"}")
+    }
+
+    try out.appendByte(']')
+}

@@ -1,0 +1,13 @@
+import std.text
+
+extern fn curl_version() [*]u8
+
+test "libcurl is our own: TLS by BoringSSL, with HTTP/2, brotli and zstd" {
+    let p = curl_version()
+    let v = p[0..strlen(p)]
+
+    @expect(text.indexOf(v, "BoringSSL") != null)
+    @expect(text.indexOf(v, "nghttp2/") != null)
+    @expect(text.indexOf(v, "brotli/") != null)
+    @expect(text.indexOf(v, "zstd/") != null)
+}

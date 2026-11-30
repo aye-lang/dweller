@@ -1472,7 +1472,11 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                     acc = p.value
                 } else {
                     regs[fp] = acc
-                    acc = try vmLoadNamed(it, st, e, o, vmMemberName(it, id))
+                    if reads_on {
+                        acc = try readsLoadNamed(it, st, e, o, id)
+                    } else {
+                        acc = try vmLoadNamed(it, st, e, o, vmMemberName(it, id))
+                    }
                     regs = it.stack.buf[..it.stack.count]
                 }
             }
@@ -1677,7 +1681,11 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
             }
             92 => {
                 // v8: src/interpreter/interpreter-generator.cc (TypeOfGlobal)
-                acc = try vmTypeOfGlobal(it, vmIdx(bytes, pc, w) as u32)
+                if reads_on {
+                    acc = try readsTypeOfGlobal(it, vmIdx(bytes, pc, w) as u32)
+                } else {
+                    acc = try vmTypeOfGlobal(it, vmIdx(bytes, pc, w) as u32)
+                }
                 pc += w as usize
                 regs = it.stack.buf[..it.stack.count]
             }
@@ -1693,7 +1701,11 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                     acc = x
                 } else {
                     regs[fp] = acc
-                    acc = try vmKeyedLoadSlow(it, e, o, acc)
+                    if reads_on {
+                        acc = try readsKeyedLoad(it, code, pc, e, o, acc)
+                    } else {
+                        acc = try vmKeyedLoadSlow(it, e, o, acc)
+                    }
                     regs = it.stack.buf[..it.stack.count]
                 }
             }
@@ -1725,7 +1737,11 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                 let lhs = regs[(base + vmImm(bytes, pc, w)) as usize]
                 pc += 2 * w as usize
                 regs[fp] = acc
-                acc = try vmSlowBinary(it, op, lhs, acc)
+                if reads_on {
+                    acc = try readsTestIn(it, code, pc, op, lhs, acc)
+                } else {
+                    acc = try vmSlowBinary(it, op, lhs, acc)
+                }
                 regs = it.stack.buf[..it.stack.count]
             }
             97 => {

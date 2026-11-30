@@ -126,3 +126,49 @@ fn window_report_key() {
         assert!(!err.contains("[log] report line one"), "{mode}: the console was echoed\n{err}");
     }
 }
+
+/// P1.S1a: with DWELLER_READS, what page scripts read on platform
+/// objects and which global names they look up reach stderr once per
+/// (object kind, name), with the value's type and the script's URL
+/// without its query (`browser/tests/ui/reads.html`, whose script reads
+/// everything twice): property reads, `in`, getOwnPropertyDescriptor, a
+/// missing global, and a worker's reads; a page object's are not.
+#[test]
+fn window_reads_lines() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let out = dweller_command()
+        .current_dir(root())
+        .env("DWELLER_READS", "1")
+        .arg(format!("{}/ui/reads.html", srv.base))
+        .args(["--font", "fixed", "--width", "400", "--height", "300"])
+        .args(["--frames", "1000", "--until-idle", "--events", "until:document.title%3D%3D%22worker%20string%22"])
+        .output()
+        .unwrap();
+    let err = text(&out.stderr);
+    assert!(out.status.success(), "{}\n{err}", out.status);
+    let lines: Vec<&str> = err.lines().filter(|l| l.starts_with("reads: ") || l.starts_with("reads(worker): ")).collect();
+    let js = format!("{}/ui/reads.js", srv.base);
+    for want in [
+        format!("reads: Navigator.webdriver -> boolean @ {js}"),
+        format!("reads: Navigator.userAgent -> string @ {js}"),
+        format!("reads: Window.chrome -> undefined @ {js}"),
+        format!("reads: Navigator.webdriver ?in -> true @ {js}"),
+        format!("reads: Screen.width -> number @ {js}"),
+        format!("reads: global.foo -> undefined @ {js}"),
+        format!("reads: global.navigator -> object @ {js}"),
+        format!("reads: Navigator.webdriver ?desc -> object @ {js}"),
+        format!("reads: Navigator.platform -> string @ {js}"),
+        format!("reads(worker): WorkerNavigator.userAgent -> string @ {}/ui/reads-worker.js", srv.base),
+    ] {
+        assert_eq!(lines.iter().filter(|l| **l == want).count(), 1, "not once: {want:?} in\n{err}");
+    }
+    assert!(!lines.iter().any(|l| l.contains("secret")), "a page object's read or a query was logged:\n{err}");
+    assert!(!lines.iter().any(|l| l.contains(".own") || l.contains("global.seen") || l.contains("global.own")), "the page's own names were logged:\n{err}");
+}

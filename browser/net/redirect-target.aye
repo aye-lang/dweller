@@ -1,0 +1,63 @@
+// https://curl.se/libcurl/c/CURLINFO_REDIRECT_URL.html
+import std.mem.AllocError
+import std.text
+
+extern struct CurlHeader {
+    name: [*]u8
+    value: [*]u8
+    amount: usize
+    index: usize
+    origin: u32
+    anchor: ?*mut u8
+}
+extern struct CurlUrl {}
+
+extern fn curl_easy_header(h: *mut Curl, name: [*]u8, index: usize, origin: u32, request: i32, hout: *mut ?*mut CurlHeader) i32
+extern fn curl_url() ?*mut CurlUrl
+extern fn curl_url_set(u: *mut CurlUrl, part: i32, content: [*]u8, flags: u32) i32
+extern fn curl_url_get(u: *mut CurlUrl, part: i32, out: *mut ?[*]u8, flags: u32) i32
+extern fn curl_url_cleanup(u: *mut CurlUrl)
+extern fn curl_free(p: [*]u8)
+
+let CURLINFO_EFFECTIVE_URL: i32 = 1048577
+let CURLH_HEADER: u32 = 1
+let CURLUPART_URL: i32 = 0
+let CURLU_NON_SUPPORT_SCHEME: u32 = 8
+
+fn redirectTarget(curl: *mut Curl, out: *mut text.Builder) AllocError!bool {
+    var stripped: ?[*]u8 = null
+
+    curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &mut stripped)
+
+    let bare = stripped orelse return false
+    var header: ?*mut CurlHeader = null
+    var base: ?[*]u8 = null
+    var full: ?[*]u8 = null
+
+    curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &mut base)
+
+    if curl_easy_header(curl, "Location".ptr, 0, CURLH_HEADER, -1, &mut header) == 0 {
+        if header |h| {
+            if base |b| {
+                if curl_url() |u| {
+                    if curl_url_set(u, CURLUPART_URL, b, 0) == 0 && curl_url_set(u, CURLUPART_URL, h.value, CURLU_NON_SUPPORT_SCHEME) == 0 {
+                        curl_url_get(u, CURLUPART_URL, &mut full, 0)
+                    }
+
+                    curl_url_cleanup(u)
+                }
+            }
+        }
+    }
+
+    out.clear()
+
+    if full |f| {
+        defer curl_free(f)
+        try out.append(f[0..strlen(f)])
+    } else {
+        try out.append(bare[0..strlen(bare)])
+    }
+
+    return true
+}

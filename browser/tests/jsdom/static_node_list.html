@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<title>Static node lists</title>
+<div id="box"><p class="m">1</p><p class="m">2</p><span class="m">3</span></div>
+<pre id="out"></pre>
+<script>
+function log(...parts) { document.getElementById('out').textContent += parts.map(String).join(' ') + '\n'; }
+const box = document.getElementById('box');
+const list = document.querySelectorAll('.m');
+log(list instanceof NodeList, Array.isArray(list), Object.prototype.toString.call(list), typeof list.item);
+log(list.length, list.item(0) === list[0], list.item(2) === list[2], list.item(list.length - 1).tagName, list.item(3), list[3], list.item(-1));
+log(0 in list, 2 in list, 3 in list);
+log([...list].map(e => e.textContent).join(','), [...list.keys()].join(''));
+const seen = [];
+list.forEach((e, i) => seen.push(i + ':' + e.tagName));
+log(seen.join(' '));
+box.appendChild(document.createElement('p')).className = 'm';
+box.firstChild.remove();
+log(list.length, list.item(0).textContent, list[0].isConnected, document.querySelectorAll('.m').length, list === document.querySelectorAll('.m'));
+log(box.querySelectorAll('p').item(0).textContent, document.createDocumentFragment().querySelectorAll('*').length);
+const ps = document.getElementsByTagName('p'), inKeys = [];
+for (const k in ps) if (Object.hasOwn(ps, k)) inKeys.push(k);
+log(Object.getOwnPropertyNames(list).join(), Object.keys(box.childNodes).join(), inKeys.join());
+const el = document.createElement('div'); el.style.color = 'red'; el.dataset.x = '1';
+log(Object.getOwnPropertyNames(el).join() || 'none');
+</script>

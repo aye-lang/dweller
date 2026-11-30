@@ -20,15 +20,7 @@ fn socketRequest(out: *mut text.Builder, at: *Url, key: []u8, protocols: []u8, l
         try out.append(at.port)
     }
 
-    try out.append("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ")
-    try out.append(key)
-    try out.append("\r\n")
-
-    if protocols.len > 0 {
-        try out.append("Sec-WebSocket-Protocol: ")
-        try out.append(protocols)
-        try out.append("\r\n")
-    }
+    try out.append("\r\nConnection: Upgrade\r\n")
 
     var more = text.split(lines, "\n")
 
@@ -37,6 +29,16 @@ fn socketRequest(out: *mut text.Builder, at: *Url, key: []u8, protocols: []u8, l
             try out.append(line)
             try out.append("\r\n")
         }
+    }
+
+    try out.append("Sec-WebSocket-Key: ")
+    try out.append(key)
+    try out.append("\r\n")
+
+    if protocols.len > 0 {
+        try out.append("Sec-WebSocket-Protocol: ")
+        try out.append(protocols)
+        try out.append("\r\n")
     }
 
     try out.append("\r\n")

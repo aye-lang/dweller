@@ -1,0 +1,14 @@
+import std.text
+
+fn negotiationHeaders(list: ?*mut CurlList, h: *mut text.Builder, req: Request) FetchError!?*mut CurlList {
+    try h.append("Accept-Encoding: gzip, deflate, br, zstd")
+
+    let more = try addHeader(list, h)
+
+    if hasHeader(req.headers, "accept-language") { return more }
+
+    try h.append("Accept-Language: ")
+    try h.append(ACCEPT_LANGUAGE)
+
+    return addHeader(more, h)
+}

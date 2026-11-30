@@ -1,0 +1,20 @@
+import std.mem.AllocError
+import std.text
+
+pub fn appendIdentityJson(out: *mut text.Builder) AllocError!void {
+    try out.append("{\"userAgent\":\"")
+    try appendUserAgent(out)
+    try out.append("\",\"brands\":")
+    try appendBrandsJson(out, false)
+    try out.append(",\"mobile\":false,\"platform\":\"")
+    try out.append(UA_PLATFORM)
+    try out.append("\",\"architecture\":\"")
+    try out.append(architecture())
+    try out.append("\",\"bitness\":\"64\",\"model\":\"\",\"platformVersion\":\"")
+    try appendPlatformVersion(out)
+    try out.append("\",\"uaFullVersion\":\"")
+    try out.append(CHROME_MAJOR)
+    try out.append(".0.0.0\",\"fullVersionList\":")
+    try appendBrandsJson(out, true)
+    try out.append(",\"wow64\":false,\"formFactors\":[\"Desktop\"]}")
+}

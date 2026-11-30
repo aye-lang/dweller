@@ -5,9 +5,6 @@ import js.JsError
 import js.Value
 import perf
 
-// evidenceHttp(url, status, api): a script's request to `url` by `api`
-// ("fetch", "xhr", "ws") was answered with `status` of 400 or more, or
-// refused (0: a WebSocket handshake); an evidence line (perf.noteHttpError).
 fn akEvidenceHttp(it: *mut Interp, a: Args) JsError!Value {
     let href = try it.builder()
     defer it.release(href)
@@ -18,9 +15,11 @@ fn akEvidenceHttp(it: *mut Interp, a: Args) JsError!Value {
     try argText(it, a, 2, api)
 
     var code: u64 = 0
+
     if status == status && status >= 1.0 && status < 1000.0 {
         code = status as u64
     }
+
     perf.noteHttpError(api.bytes(), code, href.bytes())
 
     return Value.Undefined

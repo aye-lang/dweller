@@ -1,0 +1,17 @@
+import js
+import js.JsError
+import std.list.List
+
+fn listKeys(s: *mut Script, o: u32, out: *mut List(u32), all: bool) JsError!void {
+    let slot = listSlot(s, o) orelse return
+    let kind = s.lists.items()[slot].kind
+    let n = (try listNodes(s, slot)).len
+
+    for i in 0..n {
+        try out.append(try js.indexAtom(&mut s.it, i))
+    }
+
+    if all && kind != LIST_CHILD_NODES && kind != LIST_NAME && kind != LIST_RADIO && kind != LIST_STATIC {
+        try listNamedKeys(s, slot, o, out)
+    }
+}

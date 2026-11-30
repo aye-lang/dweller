@@ -1,0 +1,24 @@
+import net
+import std.mem.AllocError
+import std.mem.Allocator
+
+fn saveReportFolder(ui: *mut Ui, slot: *mut TabSlot, profile: []u8, tmp: Allocator) AllocError!void {
+    let p = try reportPlace(tmp, profile, try reportUrl(tmp, slotUrl(slot)))
+
+    if !(try madeReportFolder(&p)) { return showReport(ui, "Report not saved: cannot make ", p.folder) }
+
+    try showReport(ui, savedSaid(try writeReportFiles(ui, slot, &p)), p.folder)
+}
+
+fn madeReportFolder(p: *ReportPlace) AllocError!bool {
+    let reports = try net.joinPath(p.tmp, p.profile, "reports")
+    let dated = try net.joinPath(p.tmp, reports, p.day)
+
+    return (try net.makeDir(p.tmp, reports)) && (try net.makeDir(p.tmp, dated)) && (try net.makeDir(p.tmp, p.folder))
+}
+
+fn savedSaid(all_written: bool) []u8 {
+    if all_written { return "Report saved: " }
+
+    return "Report saved in part: "
+}
