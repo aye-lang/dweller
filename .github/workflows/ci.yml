@@ -113,7 +113,7 @@ jobs:
 
       - name: Install system packages (macOS)
         if: runner.os == 'macOS'
-        run: brew install sdl2 freetype harfbuzz brotli pkgconf
+        run: brew install sdl2 freetype harfbuzz brotli zstd pkgconf cmake ninja go
 
       - name: Cache ANGLE
         uses: actions/cache@v4
@@ -139,6 +139,24 @@ jobs:
         run: |
           pc="$(browser/wasm/fetch_wasmtime.sh)"
           echo "PKG_CONFIG_PATH=$pc" >> "$GITHUB_ENV"
+
+      # Our own static libcurl (third_party/net/build.sh, P1.S4a). Only what
+      # it installs is cached, not its sources and build trees; a hit makes
+      # the build a no-op. Its libcurl.pc comes first on PKG_CONFIG_PATH, as
+      # in browser/build.sh and tests/browser.rs.
+      - name: Cache the net stack
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/third_party/lib
+            target/third_party/include
+            target/third_party/built
+          key: net-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/net/**') }}
+
+      - name: Build the net stack
+        run: |
+          pc="$(third_party/net/build.sh)"
+          echo "PKG_CONFIG_PATH=$pc:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -237,7 +255,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install system packages
-        run: brew install sdl2 freetype harfbuzz brotli pkgconf
+        run: brew install sdl2 freetype harfbuzz brotli zstd pkgconf cmake ninja go
 
       - name: Cache ANGLE
         uses: actions/cache@v4
@@ -263,6 +281,24 @@ jobs:
         run: |
           pc="$(browser/wasm/fetch_wasmtime.sh)"
           echo "PKG_CONFIG_PATH=$pc" >> "$GITHUB_ENV"
+
+      # Our own static libcurl (third_party/net/build.sh, P1.S4a). Only what
+      # it installs is cached, not its sources and build trees; a hit makes
+      # the build a no-op. Its libcurl.pc comes first on PKG_CONFIG_PATH, as
+      # in browser/build.sh and tests/browser.rs.
+      - name: Cache the net stack
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/third_party/lib
+            target/third_party/include
+            target/third_party/built
+          key: net-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/net/**') }}
+
+      - name: Build the net stack
+        run: |
+          pc="$(third_party/net/build.sh)"
+          echo "PKG_CONFIG_PATH=$pc:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -308,13 +344,26 @@ jobs:
           path: ~/.cargo/bin/aye
           key: aye-${{ runner.os }}-${{ hashFiles('AYE_REV') }}
 
+      # Our own static libcurl (third_party/net/build.sh, P1.S4a). Only what
+      # it installs is cached, not its sources and build trees. A miss needs
+      # the system packages, as the pinned aye does.
+      - name: Cache the net stack
+        id: net-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/third_party/lib
+            target/third_party/include
+            target/third_party/built
+          key: net-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/net/**') }}
+
       - name: Install system packages (Ubuntu)
-        if: runner.os == 'Linux' && steps.aye-cache.outputs.cache-hit != 'true'
+        if: runner.os == 'Linux' && (steps.aye-cache.outputs.cache-hit != 'true' || steps.net-cache.outputs.cache-hit != 'true')
         run: sh scripts/setup-ubuntu.sh
 
       - name: Install system packages (macOS)
-        if: runner.os == 'macOS' && steps.aye-cache.outputs.cache-hit != 'true'
-        run: brew install sdl2 freetype harfbuzz brotli pkgconf
+        if: runner.os == 'macOS' && (steps.aye-cache.outputs.cache-hit != 'true' || steps.net-cache.outputs.cache-hit != 'true')
+        run: brew install sdl2 freetype harfbuzz brotli zstd pkgconf cmake ninja go
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -344,3 +393,6 @@ jobs:
 
       - name: Fetch wasmtime
         run: browser/wasm/fetch_wasmtime.sh
+
+      - name: Build the net stack
+        run: third_party/net/build.sh

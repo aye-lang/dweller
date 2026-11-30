@@ -57,14 +57,21 @@ for pkg in libbrotlidec libbrotlicommon libzstd; do
         exit 1
     fi
 done
-brotli_dir=$(pkg-config --variable=libdir libbrotlidec)
-zstd_dir=$(pkg-config --variable=libdir libzstd)
-for a in "$brotli_dir/libbrotlidec.a" "$brotli_dir/libbrotlicommon.a" "$zstd_dir/libzstd.a"; do
+# static FILE PKG: the path of the static library FILE, in PKG's libdir
+# or else where the C compiler finds it (Ubuntu 24.04's libzstd.pc says
+# /usr/lib; the library is in /usr/lib/<multiarch>).
+static() {
+    a="$(pkg-config --variable=libdir "$2")/$1"
+    [ -f "$a" ] || a=$(cc -print-file-name="$1")
     if [ ! -f "$a" ]; then
-        echo "third_party/net/build.sh: no static library $a" >&2
+        echo "third_party/net/build.sh: no static library $1 (pkg-config $2)" >&2
         exit 1
     fi
-done
+    echo "$a"
+}
+brotlidec_a=$(static libbrotlidec.a libbrotlidec)
+brotlicommon_a=$(static libbrotlicommon.a libbrotlicommon)
+zstd_a=$(static libzstd.a libzstd)
 
 # fetch URL FILE SHA256: downloads into target/third_party/dl once.
 fetch() {
@@ -116,22 +123,25 @@ cmake --install "$top/build/nghttp2" >&2
 cp "$top/build/nghttp2-install/lib/libnghttp2.a" "$lib/"
 cp -R "$top/build/nghttp2-install/include/nghttp2" "$top/include/"
 
-cp "$brotli_dir/libbrotlidec.a" "$brotli_dir/libbrotlicommon.a" "$zstd_dir/libzstd.a" "$lib/"
+cp "$brotlidec_a" "$brotlicommon_a" "$zstd_a" "$lib/"
 
 # BoringSSL's libcrypto has C++ parts.
 case "$(uname -s)" in
     Darwin)
         cxx=-lc++
         system="-lz $cxx -framework CoreFoundation -framework CoreServices -framework SystemConfiguration"
+        ca=/etc/ssl/cert.pem
         ;;
     *)
         cxx=-lstdc++
         system="-lz $cxx -lpthread"
+        # Debian and Ubuntu (ca-certificates) have no /etc/ssl/cert.pem.
+        ca=/etc/ssl/certs/ca-certificates.crt
         ;;
 esac
 
 # curl: libcurl only, on the libraries above. The CA bundle is the
-# system's, as with the system libcurl.
+# system's ($ca above), as with the system libcurl.
 cmake -S "$top/src/curl-$curl_version" -B "$top/build/curl" $common \
     -DBUILD_STATIC_LIBS=ON -DBUILD_CURL_EXE=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF \
     -DENABLE_CURL_MANUAL=OFF -DCURL_USE_PKGCONFIG=OFF \
@@ -144,7 +154,7 @@ cmake -S "$top/src/curl-$curl_version" -B "$top/build/curl" $common \
     -DCURL_ZSTD=ON -DZSTD_INCLUDE_DIR="$(pkg-config --variable=includedir libzstd)" \
     -DZSTD_LIBRARY="$lib/libzstd.a" \
     -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_DISABLE_LDAP=ON \
-    -DCURL_CA_BUNDLE=/etc/ssl/cert.pem -DCURL_CA_PATH=none \
+    -DCURL_CA_BUNDLE="$ca" -DCURL_CA_PATH=none \
     -DCMAKE_INSTALL_PREFIX="$top/build/curl-install" >&2
 cmake --build "$top/build/curl" >&2
 cmake --install "$top/build/curl" >&2

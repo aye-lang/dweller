@@ -28,6 +28,7 @@ BoringSSL is not the newest: from 0.20261020.0 it declares
 does not build. Move to a newer BoringSSL with the next curl release.
 
 No patches. curl is built with its defaults but for: no curl tool, no
-libpsl, libidn2, libssh2 or LDAP, the CA bundle `/etc/ssl/cert.pem`.
+libpsl, libidn2, libssh2 or LDAP, the CA bundle `/etc/ssl/cert.pem`
+(`/etc/ssl/certs/ca-certificates.crt` on Linux).
 Against the system libcurl 8.7.1 this drops ldap, smb, NTLM and
 GSS-API/Kerberos, which Dweller does not use.

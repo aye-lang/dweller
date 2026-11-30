@@ -21,10 +21,19 @@ jobs:
         with:
           path: target/wasmtime
           key: wasmtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('browser/wasm/wasmtime.lock', 'browser/wasm/fetch_wasmtime.sh') }}
+      # our own static libcurl (third_party/net/build.sh, P1.S4a): only what it installs
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/third_party/lib
+            target/third_party/include
+            target/third_party/built
+          key: net-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/net/**') }}
       - run: sh scripts/setup-ubuntu.sh
       # the baselines are measured with libwasmtime: without it `WebAssembly` is
       # undefined and html/browsers/origin and content-security-policy fall
       - run: browser/wasm/fetch_wasmtime.sh
+      - run: third_party/net/build.sh
       - run: |
           git clone https://github.com/aye-lang/aye ../aye
           git -C ../aye checkout "$(cat AYE_REV)"
@@ -61,10 +70,19 @@ jobs:
         with:
           path: target/wasmtime
           key: wasmtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('browser/wasm/wasmtime.lock', 'browser/wasm/fetch_wasmtime.sh') }}
+      # our own static libcurl (third_party/net/build.sh, P1.S4a): only what it installs
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/third_party/lib
+            target/third_party/include
+            target/third_party/built
+          key: net-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/net/**') }}
       - run: sh scripts/setup-ubuntu.sh
       - run: browser/gpu/fetch_angle.sh
       # without libwasmtime `WebAssembly` is undefined and conformance2/wasm falls (Q0.1)
       - run: browser/wasm/fetch_wasmtime.sh
+      - run: third_party/net/build.sh
       - run: |
           git clone https://github.com/aye-lang/aye ../aye
           git -C ../aye checkout "$(cat AYE_REV)"
