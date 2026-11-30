@@ -1,0 +1,64 @@
+import std.mem.AllocError
+import std.text
+
+fn renamePrivateNames(p: *mut Parser, from: usize, members: u32, n: u32) AllocError!void {
+    var r = PrivateRenamer { p: p, b: text.Builder.init(p.alloc), tail: text.Builder.init(p.alloc) }
+    defer r.deinit()
+
+    try r.start(members, n)
+    try r.rewrite(from)
+}
+
+struct PrivateRenamer {
+    p: *mut Parser
+    b: text.Builder
+    tail: text.Builder
+
+    fn deinit(self: *mut Self) {
+        self.b.deinit()
+        self.tail.deinit()
+    }
+
+    fn start(self: *mut Self, members: u32, n: u32) AllocError!void {
+        try self.tail.appendByte(PRIVATE_NAME_MARK)
+        try self.tail.appendUint(self.p.atoms.list.len() as u64)
+        try self.declareAll(members, n)
+    }
+
+    fn declareAll(self: *mut Self, members: u32, n: u32) AllocError!void {
+        for j in 0..n {
+            try self.declare(privateNameOf(self.p, self.p.ast.node(self.p.ast.item(members, j))))
+        }
+    }
+
+    fn declare(self: *mut Self, a: u32) AllocError!void {
+        if a != NONE {
+            _ = try self.p.atoms.intern(try self.renamed(a))
+        }
+    }
+
+    fn renamed(self: *mut Self, a: u32) AllocError![]u8 {
+        self.b.clear()
+        try self.b.append(self.p.atoms.name(a))
+        try self.b.append(self.tail.bytes())
+
+        return self.b.bytes()
+    }
+
+    fn rewrite(self: *mut Self, from: usize) AllocError!void {
+        for i in from..self.p.ast.nodes.len() {
+            try self.rename(i as u32)
+        }
+    }
+
+    fn rename(self: *mut Self, i: u32) AllocError!void {
+        if try self.target(privateNameOf(self.p, self.p.ast.node(i))) |to| {
+            self.p.set(i, withPrivateName(self.p.ast.node(i), to))
+        }
+    }
+
+    fn target(self: *mut Self, a: u32) AllocError!?u32 {
+        if a == NONE { return null }
+        return self.p.atoms.find(try self.renamed(a))
+    }
+}

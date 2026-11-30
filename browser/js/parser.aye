@@ -2181,6 +2181,7 @@ pub struct Parser {
         let cid = self.ast.classes.len() as u32
         try self.ast.classes.append(ClassInfo { name: name, scope: NONE, heritage: heritage, ctor: NONE, members: 0, n: 0 })
         try self.expect(Tok.LBrace)
+        let bodyNodes = self.ast.nodes.len()
         // A class body is strict mode code.
         let outer = self.strict
         self.strict = true
@@ -2299,6 +2300,7 @@ pub struct Parser {
         ci.ctor = ctor
         ci.members = l
         ci.n = n
+        try renamePrivateNames(self, bodyNodes, l, n)
         return cid
     }
 }
