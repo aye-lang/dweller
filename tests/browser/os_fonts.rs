@@ -119,3 +119,36 @@ fn os_font_families_pinned() {
     assert_eq!(boxes.len(), 7, "{}", text(&out.stdout));
     assert!(boxes[0] == boxes[1] && boxes[2] == boxes[3] && boxes[5] == boxes[6], "{boxes:?}");
 }
+
+const SYSTEM_UI_PAGE: &str = "browser/tests/fonts/system-ui.html";
+const SFNS: &str = "/System/Library/Fonts/SFNS.ttf";
+const SYSTEM_UI_CHROME: [(&str, f64); 4] = [("w400", 99.750), ("w600", 104.078), ("blink", 99.750), ("stack", 99.750)];
+
+/// P2b.S5: `system-ui` and `BlinkMacSystemFont` are the macOS system face
+/// (SFNS.ttf at the weight and size of the font, with its tracking), and
+/// `-apple-system` and `ui-sans-serif`, which Chrome does not know, are
+/// passed over: "Sign up for free" at 14 px is as wide as Chrome 153 draws
+/// it on macOS (within 1 px) at 400 and 600. Skipped where SFNS.ttf is
+/// absent.
+#[test]
+fn os_font_families_system_ui() {
+    if !has_sdl() || !Path::new(SFNS).exists() {
+        println!("skipped: no SDL2 or no {SFNS}");
+        return;
+    }
+    let out = dweller_command()
+        .current_dir(root())
+        .env_remove("DWELLER_FONT_SET")
+        .args([SYSTEM_UI_PAGE, "--font", "system", "--width", "800", "--height", "300", "--frames", "600", "--until-idle", "--text"])
+        .output()
+        .unwrap();
+    assert!(out.status.success() && out.stderr.is_empty(), "{}\n{}", out.status, text(&out.stderr));
+    let got: HashMap<String, f64> = text(&out.stdout)
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .filter_map(|(k, v)| Some((k.to_string(), v.parse::<f64>().ok()?)))
+        .collect();
+    for (id, chrome) in SYSTEM_UI_CHROME {
+        assert!(got.get(id).is_some_and(|g| (g - chrome).abs() < 1.0), "widths {got:?}, Chrome {SYSTEM_UI_CHROME:?}");
+    }
+}

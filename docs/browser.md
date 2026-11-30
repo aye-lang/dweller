@@ -1211,7 +1211,22 @@ on (`--no-js` turns it off), `dump` with `--js`.
     (Q6.21: only the fonts that ship with the OS, `/System/Library/Fonts`
     or `/usr/share/fonts`, indexed on the first named family; the fixed
     set under `DWELLER_RECORD`, `DWELLER_REPLAY`,
-    `DWELLER_FONT_SET=fixed` and in `dump`).
+    `DWELLER_FONT_SET=fixed` and in `dump`). `system-ui` and
+    `BlinkMacSystemFont` are the macOS system face, SF Pro
+    (`/System/Library/Fonts/SFNS.ttf`, `SFNSItalic.ttf` for italic),
+    as in Chrome: Blink turns `BlinkMacSystemFont` into `system-ui`
+    (`core/css/resolver/style_builder_converter.cc`) and resolves it with
+    `CTFontCreateUIFontForLanguage` (`MatchSystemUIFont` in
+    `platform/fonts/mac/font_matcher_mac.mm`, from `font_cache_mac.mm`).
+    The face is drawn at the CSS weight on its `wght` axis and at the
+    font size on its `opsz` axis (any variable face with `opsz` gets it,
+    as Blink's automatic optical sizing does in
+    `font_platform_data_mac.mm`), with the `trak` table's tracking at
+    that size that CoreText adds. Chrome does not know `-apple-system`
+    or `ui-sans-serif`, so they are passed over and the next family
+    decides; `ui-serif`, `ui-monospace` and `ui-rounded` still end the
+    list at the generic face. Without SFNS.ttf (Linux) and in the fixed
+    set, `system-ui` is the sans-serif face as before.
   - *Encodings and frames:* Shift_JIS, EUC-JP, ISO-2022-JP, GBK,
     gb18030, Big5 and EUC-KR (WHATWG decoders and encoders, tables
     generated from the index files) in the meta prescan and

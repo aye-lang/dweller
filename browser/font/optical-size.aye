@@ -1,0 +1,13 @@
+import std.math
+
+fn opticalSize(face: Face, size: f64) f64 {
+    if face.opsz_hi <= face.opsz_lo { return 0.0 }
+
+    return math.floor(math.clamp(size, face.opsz_lo, face.opsz_hi) + 0.5)
+}
+
+fn axisDefault(axis: FTVarAxis, opsz: f64) c_long {
+    if opsz > 0.0 && axis.tag as u64 == OPSZ_TAG { return math.floor(opsz * 65536.0) as c_long }
+
+    return axis.def
+}

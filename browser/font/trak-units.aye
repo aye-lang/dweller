@@ -1,0 +1,74 @@
+import std.math
+import std.mem.Allocator
+
+let TRAK_TAG: c_ulong = 0x7472616B
+
+fn trakUnits(alloc: Allocator, ft: *mut FTFaceRec, size: f64) f64 {
+    var len: c_ulong = 0
+
+    if FT_Load_Sfnt_Table(ft, TRAK_TAG, 0, null, &mut len) != 0 || len == 0 { return 0.0 }
+
+    let table = alloc.alloc(0 as u8, len as usize) catch return 0.0
+
+    defer alloc.free(table)
+
+    if FT_Load_Sfnt_Table(ft, TRAK_TAG, 0, table.ptr, &mut len) != 0 { return 0.0 }
+
+    return trackAt(table, size)
+}
+
+fn trackAt(t: []u8, size: f64) f64 {
+    let data = u16At(t, 6)
+    let entry = zeroTrack(t, data) orelse return 0.0
+
+    return interpolated(t, data, u16At(t, entry + 6), size)
+}
+
+fn zeroTrack(t: []u8, data: usize) ?usize {
+    for k in 0..u16At(t, data) {
+        if data > 0 && u16At(t, data + 8 + 8 * k) == 0 && u16At(t, data + 10 + 8 * k) == 0 { return data + 8 + 8 * k }
+    }
+
+    return null
+}
+
+fn interpolated(t: []u8, data: usize, values: usize, size: f64) f64 {
+    let n = u16At(t, data + 2)
+    let sizes = (u16At(t, data + 4) << 16) | u16At(t, data + 6)
+
+    if n < 2 { return i16At(t, values) }
+    return between(t, sizes, values, upperSize(t, sizes, n, size), size)
+}
+
+fn upperSize(t: []u8, sizes: usize, n: usize, size: f64) usize {
+    var k: usize = 1
+
+    while k + 1 < n && fixedAt(t, sizes + 4 * k) < size { k += 1 }
+
+    return k
+}
+
+fn between(t: []u8, sizes: usize, values: usize, k: usize, size: f64) f64 {
+    let lo = fixedAt(t, sizes + 4 * (k - 1))
+    let at = math.clamp((size - lo) / math.max(fixedAt(t, sizes + 4 * k) - lo, 0.001), 0.0, 1.0)
+
+    return i16At(t, values + 2 * (k - 1)) * (1.0 - at) + i16At(t, values + 2 * k) * at
+}
+
+fn u16At(t: []u8, at: usize) usize {
+    if at + 2 > t.len { return 0 }
+
+    return (t[at] as usize << 8) | t[at + 1] as usize
+}
+
+fn i16At(t: []u8, at: usize) f64 {
+    let v = u16At(t, at) as f64
+
+    if v >= 32768.0 { return v - 65536.0 }
+
+    return v
+}
+
+fn fixedAt(t: []u8, at: usize) f64 {
+    return u16At(t, at) as f64 + u16At(t, at + 2) as f64 / 65536.0
+}
