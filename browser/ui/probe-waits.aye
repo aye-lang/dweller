@@ -5,14 +5,8 @@ import std.mem.AllocError
 import std.text
 import url
 
-// How often a waiting `find:` or `until:` word asks the page again.
-let PROBE_MS: u64 = 50
+let PROBE_EVERY_MS: u64 = 50
 
-/// Does the `find:SEL` or `until:JS` word `w` (script.aye) still wait?
-/// It asks the shown tab's page (its renderer, or the page of this
-/// process) at most every PROBE_MS; `find:` keeps the centre of the box
-/// found (window px). When the limit passes, it logs the miss and ends
-/// the script.
 fn probeWaits(ui: *mut Ui, w: []u8) AllocError!bool {
     let find = text.startsWith(w, "find:")
 
@@ -41,7 +35,7 @@ fn probeWaits(ui: *mut Ui, w: []u8) AllocError!bool {
 
         let ready = tp.hello && !tp.loading && !(tp.url.len() == 0 && slot.session.tab.href().len > 0)
 
-        if at == null && answered && ready && now - ui.probe_sent >= PROBE_MS {
+        if at == null && answered && ready && now - ui.probe_sent >= PROBE_EVERY_MS {
             tp.probe_asked += 1
             tp.probe_found = false
             ui.probe_sent = now
@@ -49,7 +43,7 @@ fn probeWaits(ui: *mut Ui, w: []u8) AllocError!bool {
             try ipc.encode(&mut tp.outbox, slot.id, ipc.Message.AskProbe { id: tp.probe_asked, kind: (!find) as u32, arg: arg })
         }
     } else if ui.tab.page |p| {
-        if now - ui.probe_sent >= PROBE_MS {
+        if now - ui.probe_sent >= PROBE_EVERY_MS {
             ui.probe_sent = now
 
             if try engine.probePage(p, find, arg) |pt| { at = windowPoint(ui, ui.page_zoom, pt) }
@@ -108,15 +102,11 @@ fn probeWaits(ui: *mut Ui, w: []u8) AllocError!bool {
     return true
 }
 
-/// A `find:`, `until:` or `click:found` word missed: no later word runs
-/// (`--events` comes with `--frames`: the window ends as after the last
-/// word).
 fn endScript(ui: *mut Ui) {
     ui.rest.clear()
     ui.script_held = false
 }
 
-// Point `pt` of the page's viewport (CSS px) in the window.
 fn windowPoint(ui: *Ui, zoom: f64, pt: [2]f64) [2]f64 {
     return [2]f64{pt[0] * zoom, pt[1] * zoom + ui.top()}
 }

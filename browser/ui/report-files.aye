@@ -1,0 +1,43 @@
+import net
+import std.mem.AllocError
+import std.mem.Allocator
+import std.text
+
+fn writeReportFiles(ui: *mut Ui, slot: *TabSlot, p: *ReportPlace) AllocError!bool {
+    let json_ok = try writeIn(p, "report.json", try reportJson(p, slot))
+    let screen_ok = savedCanvas(ui, try net.joinPath(p.tmp, p.folder, "screen.png"))
+    let lines_ok = try writeReportLines(p, &slot.report)
+    let telemetry_ok = try writeIn(p, "telemetry.jsonl", try originTelemetry(p.tmp, p.profile, p.day, p.href))
+
+    return json_ok && screen_ok && lines_ok && telemetry_ok
+}
+
+fn writeReportLines(p: *ReportPlace, r: *ReportLines) AllocError!bool {
+    let console_ok = try writeIn(p, "console.log", try joinedLines(p.tmp, r.console.items()))
+    let evidence_ok = try writeIn(p, "evidence.log", try joinedLines(p.tmp, r.evidence.items()))
+
+    return console_ok && evidence_ok
+}
+
+fn writeIn(p: *ReportPlace, name: []u8, bytes: []u8) AllocError!bool {
+    return net.writeAtomic(p.tmp, try net.joinPath(p.tmp, p.folder, name), bytes)
+}
+
+fn savedCanvas(ui: *mut Ui, path: []u8) bool {
+    saveCanvas(ui, path) catch |e| { return false }
+
+    return true
+}
+
+fn joinedLines(tmp: Allocator, lines: [][]mut u8) AllocError![]u8 {
+    var b = text.Builder.init(tmp)
+
+    for line in lines { try appendLine(&mut b, line) }
+
+    return b.bytes()
+}
+
+fn appendLine(b: *mut text.Builder, line: []u8) AllocError!void {
+    try b.append(line)
+    try b.appendByte('\n')
+}

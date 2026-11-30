@@ -1,0 +1,26 @@
+import std
+import std.mem.AllocError
+import std.mem.Allocator
+import std.text
+
+fn folderName(tmp: Allocator, at: std.time.DateTime, href: []u8) AllocError![]u8 {
+    var b = text.Builder.init(tmp)
+
+    try appendFolderName(&mut b, at, href)
+
+    return b.bytes()
+}
+
+fn appendFolderName(b: *mut text.Builder, at: std.time.DateTime, href: []u8) AllocError!void {
+    try appendTwoDigits(b, at.hour)
+    try appendTwoDigits(b, at.minute)
+    try appendTwoDigits(b, at.second)
+    try b.appendByte('-')
+    try appendHost(b, href)
+}
+
+fn appendTwoDigits(b: *mut text.Builder, v: u8) AllocError!void {
+    if v < 10 { try b.appendByte('0') }
+
+    try b.appendUint(v as u64)
+}

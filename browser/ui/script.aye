@@ -1,62 +1,3 @@
-// Scripted input for headless tests of the window: `--events "..."`
-// feeds events to the same handler as SDL's, one per space-separated
-// word, after the first frame:
-//
-//     key:NAME        a key, NAME a letter or return, escape, backspace,
-//                     delete, left, right, up, down, home, end, pageup,
-//                     pagedown, space, tab, [ or ]; prefixed by cmd+
-//                     and/or shift+ for modifiers ("key:cmd+f")
-//     keyup:NAME      a key goes up (the same names and prefixes)
-//                     NAME may also be a KeyboardEvent.code ("KeyW",
-//                     "ShiftLeft", "ArrowUp", "Numpad5", "F5"); the
-//                     prefixes also include alt+, ctrl+ and repeat+ (an
-//                     auto-repeated key down)
-//     text:STRING     typed text ("_" stands for a space)
-//     click:X,Y       a left click at a window point
-//     move:X,Y        the mouse moves there; move:X,Y,DX,DY gives the
-//                     relative motion (SDL's xrel and yrel, what
-//                     movementX/Y report; without it the motion from
-//                     the last position)
-//     release:X,Y     release the left button (after a slider drag)
-//                     click:X,Y,right (or middle) and release:X,Y,right
-//                     press and release another button
-//     window:NAME     a window event: hidden, shown, blur, leave
-//     wheel:Y         a wheel event of SDL's deltas (negative: down); a
-//                     whole Y is that many notches of a wheel, a
-//                     fractional one a trackpad's delta (10 px a unit)
-//     wheel:X,Y       the same with X (positive: right); ",flipped"
-//                     after Y sets SDL_MOUSEWHEEL_FLIPPED (natural
-//                     scrolling: the deltas are already inverted)
-//     agents:N        no event: the words after it wait until agents
-//                     made N requests (`--agent-socket`, agents.aye)
-//     pause:N         the person pauses Space N (`--spaces`,
-//     resume:N        spaces.aye), resumes it, or stops it
-//     stop:N
-//     frame           no event: the words after it wait for the next
-//                     frame (with `--frames`)
-//     painted         no event: the words after it wait until the page
-//                     was painted for the first time (the
-//                     `ui_first_paint` record; with `--frames`)
-//     find:SEL        no event: the words after it wait until the shown
-//                     tab's document has an element that matches CSS
-//                     selector SEL and whose border box is not empty;
-//                     the centre of that box (a window point) is kept
-//                     ("script: found SEL at X,Y after N ms" on stderr)
-//     click:found     a left click at the point `find:` kept (without
-//                     one: a miss)
-//     until:JS        no event: the words after it wait until expression
-//                     JS is truthy in the shown tab's page ("script:
-//                     until JS after N ms")
-//     timeout:MS      how long a later `find:` or `until:` waits (15000
-//                     by default); when it passes, "script: miss
-//                     find:SEL after N ms" (or until:JS) and no later
-//                     word runs
-//                     SEL and JS are percent-encoded ("%20" a space,
-//                     "%25" a %): a space ends a word
-//
-// `--state` prints the tab's state when the window closes, and `--save
-// FILE.png` writes the last frame.
-
 import pageview
 import paint
 import std
@@ -287,17 +228,11 @@ fn agentsWait(word: []u8) ?u64 {
     return n as u64
 }
 
-// MS of the word `timeout:MS`.
 fn timeoutWord(word: []u8) ?u64 {
-    if !text.startsWith(word, "timeout:") {
-        return null
-    }
-    let n = text.parseInt(word[8..]) catch |e| {
-        return null
-    }
-    if n < 0 {
-        return null
-    }
+    if !text.startsWith(word, "timeout:") { return null }
+    let n = text.parseInt(word[8..]) catch |e| { return null }
+
+    if n < 0 { return null }
     return n as u64
 }
 

@@ -236,6 +236,36 @@ kept (libcurl 8.23 drops them, 8.7 did not): Fetch needs them, as a
 CORS redirect to a URL with credentials fails. The Location is resolved
 against the request's URL as libcurl does.
 
+## Scripted window input (`--events`)
+
+Headless tests of the window feed `--events "..."` to the same handler
+as SDL's events, one space-separated word at a time, after the first
+frame (`browser/ui/script.aye`):
+
+| Word | What it does |
+|---|---|
+| `key:NAME` | A key down. NAME is a letter or `return`, `escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown`, `space`, `tab`, `[` or `]`, or a KeyboardEvent.code (`KeyW`, `ShiftLeft`, `ArrowUp`, `Numpad5`, `F5`). Prefixes `cmd+`, `shift+`, `alt+` and `ctrl+` add modifiers (`key:cmd+f`); `repeat+` makes it an auto-repeated key down. |
+| `keyup:NAME` | A key goes up (the same names and prefixes). |
+| `text:STRING` | Typed text (`_` stands for a space). |
+| `click:X,Y` | A left click at a window point; `click:X,Y,right` (or `middle`) presses another button. |
+| `move:X,Y` | The mouse moves there; `move:X,Y,DX,DY` gives the relative motion (SDL's xrel and yrel, what movementX/Y report; without it the motion from the last position). |
+| `release:X,Y` | Releases the left button (after a slider drag); `release:X,Y,right` releases another button. |
+| `window:NAME` | A window event: `hidden`, `shown`, `blur`, `leave`. |
+| `wheel:Y` | A wheel event of SDL's deltas (negative: down); a whole Y is that many notches of a wheel, a fractional one a trackpad's delta (10 px a unit). |
+| `wheel:X,Y` | The same with X (positive: right); `,flipped` after Y sets SDL_MOUSEWHEEL_FLIPPED (natural scrolling: the deltas are already inverted). |
+| `agents:N` | No event: the words after it wait until agents made N requests (`--agent-socket`, `agents.aye`). |
+| `pause:N`, `resume:N`, `stop:N` | The person pauses Space N (`--spaces`, `spaces.aye`), resumes it, or stops it. |
+| `frame` | No event: the words after it wait for the next frame (with `--frames`). |
+| `painted` | No event: the words after it wait until the page was painted for the first time (the `ui_first_paint` record; with `--frames`). |
+| `find:SEL` | No event: the words after it wait until the shown tab's document has an element that matches CSS selector SEL and whose border box is not empty; the centre of that box (a window point) is kept (`script: found SEL at X,Y after N ms` on stderr). |
+| `click:found` | A left click at the point `find:` kept (without one: a miss). |
+| `until:JS` | No event: the words after it wait until expression JS is truthy in the shown tab's page (`script: until JS after N ms`). |
+| `timeout:MS` | How long a later `find:` or `until:` waits (15000 by default); when it passes, `script: miss find:SEL after N ms` (or `until:JS`) and no later word runs. |
+
+SEL and JS are percent-encoded (`%20` a space, `%25` a `%`): a space
+ends a word. `--state` prints the tab's state when the window closes,
+and `--save FILE.png` writes the last frame.
+
 ## Telemetry
 
 The person's window, its Spaces, and any run with `DWELLER_PROFILE`
@@ -501,7 +531,7 @@ are in `browser/COMPILER_GAPS.md`.
   Golden PNGs (`browser/tests/paint/`, fixed font, compared byte for
   byte), PNG checks, and headless window tests (SDL's dummy driver,
   `--frames N` with scripted `--events`, `--state`, `--save`; see
-  `browser/ui/script.aye`). The interactive checks are in
+  "Scripted window input" above). The interactive checks are in
   `docs/browser-manual-checklist.md`. Simplifications: positioned boxes
   are painted after the rest of their layer in z-index order (negative
   ones first) and hit testing searches in the reverse order (since B8
