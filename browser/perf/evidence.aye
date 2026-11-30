@@ -106,8 +106,13 @@ pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32) {
     }
     l.add(message[..stop])
     if script.len > 0 {
+        // Never the query or fragment: their values can hold tokens.
+        var cut: usize = 0
+        while cut < script.len && script[cut] != '?' && script[cut] != '#' {
+            cut += 1
+        }
         l.add(" at ")
-        l.add(script)
+        l.add(script[..cut])
         if line > 0 {
             l.addByte(':')
             l.addUint(line as u64)

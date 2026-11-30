@@ -69,33 +69,9 @@ a step that starts with a failing test):
    plan with the numbers that show it.
 6. Journeys with a side effect (post, send, subscribe) run to the send
    control and stop. Chat journeys send one short fixed prompt.
-7. Password manager, autofill and passkeys are P7 (owner, 2026-11-30;
-   this replaces "out"). They do not block P0 to P6: until P7, a
-   sign-in that needs a passkey uses the site's other method.
-8. Two profiles, `You` and `AI` (owner, 2026-11-30). Each has its own
-   cookies, storage and passkeys. Agent tabs open in `AI`. One `AI`
-   profile for all tasks, so one sign-in serves every task.
-9. The agent never holds a secret. It writes `[pass:<name>::<field>]`
-   and the browser process puts the value in; what the agent reads back
-   (value, DOM, screenshot, console, network) shows the reference.
-10. Passkeys live in Dweller's own authenticator, not iCloud Keychain:
-    the system one needs the owner's touch on each use, so an agent
-    cannot use it alone.
-11. Each pass and passkey has one of three settings for the AI: ask
-    each time, allowed, never (owner, 2026-11-30). A new item is "ask
-    each time". The first time the AI wants an item on a site the owner
-    is asked, and the answer is one of: allow this once (it keeps
-    asking), always allow, never. The AI's action waits for the answer.
-12. The window's design is fixed (owner, 2026-11-30); the source is the
-    Paper file `dweller`, artboards 03 to 10. No tab strip and no
-    toolbar: one sidebar on the left (248 px) holds the window buttons,
-    back, forward, reload, the address, the tabs in a column and the
-    `You` / `AI` switch. The sidebar collapses; the page then fills the
-    window, and the left edge shows the sidebar over the page while the
-    pointer is there. Cmd-L opens one floating bar for an address, a
-    tab name or a task for the AI. Colours: ink `#0B0B0C` and white;
-    chrome yellow `#FFD400` means the AI and nothing else, and the
-    `AI` profile's sidebar is yellow.
+7. Out of this plan: password manager, autofill, passkeys, the two
+   profiles and the window's design. They are `docs/plans/window.md`.
+   Here, a sign-in that needs a passkey uses the site's other method.
 
 For the owner (one item): sign in once on each site in the window when
 P1 says a site is ready. If a site's sign-in cannot be passed (Google
@@ -112,7 +88,7 @@ what it waits for; steps without one run in parallel.
 
 Order: P0 first. Then P1, P2, P3 and P4 in parallel (different
 modules: net and identity; input; js; media). P5 per site as P1 and P4
-open it. P6 last and then weekly. P7 after P1 and P2.S5; it does not hold up P5 or P6.
+open it. P6 last and then weekly.
 
 ### P0: the truth, in one command
 
@@ -254,44 +230,6 @@ what goes wrong is a card the next morning without the owner writing it.
 | P6.S3 | memory: a site's renderers at most 1.5 times Chrome's (M1; YouTube is 6.9 times) | Q2.13's measure |
 | P6.S4 | the week; each report is fixed or planned within a day | 7 days, all journeys green each day |
 
-### P7: passes and passkeys, for the owner and the AI
-
-Outcome: the owner saves a sign-in once; the AI signs in with
-`[pass:<name>::<field>]` or its own passkey, and no secret is in the
-agent's transcript. After P1 (sign-in works) and P2.S5 (one input path).
-
-| Step | Change | Verify | After |
-|---|---|---|---|
-| P7.S1 | profiles `You` and `AI`: separate cookie jar, storage and cache; agent tabs open in `AI`; the window switches between them | a cookie set in one is absent in the other | – |
-| P7.S2 | the vault: an item is a name, an origin and named fields; the file is encrypted with a key held in the macOS Keychain; add, edit, delete; a setting per item for the AI: `ask` (at first), `allow`, `never` | unit test: round trip; the file on disk has no clear text | – |
-| P7.S3 | for the owner: offer to save on a sign-in submit; fill on focus where the origin matches | fixture sign-in: saved, then filled | P7.S2 |
-| P7.S4 | `[pass:<name>::<field>]` in the agent's `type`: the browser process puts the value in, only when the frame's and the tab's origin match the item's and the item's setting lets it: `allow` fills, `never` fails with the reason, `ask` waits for the owner's answer (S8a) | fixture: right origin fills; wrong origin, a cross-origin frame and a `never` item each fail; an `ask` item waits | P7.S2, P2.S5 |
-| P7.S5 | a field filled from a pass is marked; the agent's reads (value, DOM text, screenshot, console, network log) show the reference in place of the value | fixture: the secret string is in none of the agent's outputs | P7.S4 |
-| P7.S6 | a one-time-code field: `[pass:<name>::otp]` gives the current TOTP code | RFC 6238 vectors | P7.S4 |
-| P7.S7 | WebAuthn: `navigator.credentials.create` and `get`, `PublicKeyCredential`, on a software authenticator (ES256, attestation "none"); keys in the vault, per profile | WPT `webauthn/` subset; register and sign in on webauthn.io | P7.S2 |
-| P7.S8 | consent: in `You`, each passkey use asks Touch ID; in `AI`, a passkey follows the item's setting as in S4 | fixture: `You` waits for the prompt; `AI` signs in alone on `allow`; `never` fails with the reason | P7.S7 |
-| P7.S8a | the question to the owner when the AI wants an `ask` item: it names the item, the field and the site; the answers are allow once, always allow, never; it shows in the window and on the AI's task; no answer in 5 minutes pauses the task | fixture: each answer gives the right result and the right setting after | P7.S4 |
-| P7.S9 | a log of each pass and passkey use by the AI (item, field, site, time), on the Passes page | the fixture runs of S4 and S8 show there | P7.S4, P7.S8 |
-| P7.S10 | the Passes page, the save prompt and the S8a question, from the Paper file `dweller` | the owner looks at it | P7.S3 |
-| P7.S11 | journey: the AI signs in to a fixture site with a pass, an OTP and a passkey | green; grep of the run's folder for the secrets finds nothing | P7.S5–S9 |
-
-### P8: the window of decision 12
-
-Outcome: the window looks and works as the Paper file `dweller` shows.
-After P7.S1 for the steps that need the two profiles; the others can
-start now. Each step is checked against its artboard by a screenshot.
-
-| Step | Change | Verify | After |
-|---|---|---|---|
-| P8.S1 | the sidebar replaces the tab strip and the toolbar: window buttons, back, forward, reload, address, tabs in a column, new tab (artboard 06) | screenshot next to 06; the window suite passes | – |
-| P8.S2 | collapse: a button and Cmd-\ hide the sidebar and the page fills the window (03); the state is kept over a restart | window test: the page's width is the window's | P8.S1 |
-| P8.S3 | peek: with the sidebar hidden, the pointer at the left edge shows it over the page, and it goes when the pointer leaves (10) | window test with real pointer events | P8.S2 |
-| P8.S4 | the Cmd-L bar: an address goes, a tab name switches, a sentence becomes a task for the AI; the row for this page has back, reload and copy link (04) | window test for each of the three | P8.S1 |
-| P8.S5 | the `You` / `AI` switch, the yellow sidebar with tabs under their tasks, and "The AI is driving this tab" with Take over (07) | screenshot next to 07; Take over stops the AI's input | P7.S1, P8.S1 |
-| P8.S6 | with the sidebar hidden and the AI at work: the pill at the bottom, which opens to the steps and Take over, Pause, Stop (03, 05) | window test: each of the three controls acts | P8.S5 |
-
-The Passes page (08) and the AI's question (09) are P7.S10.
-
 ## Progress
 
 | Step | Commit | Result |
@@ -300,3 +238,46 @@ The Passes page (08) and the AI's question (09) are P7.S10.
 | P0.S2a | 0e682044 | `find:`, `click:found`, `until:`, `timeout:` words; `window_events_find_until` passes (rerun in main). A miss ends the script with exit 0; the log line is the signal |
 | P0.S2b | f8879023 + main fix | `daily.py run` on fixtures: test.click, test.go2, test.file PASS, test.miss FAIL at step 2. Main added: a later `go` waits for the new document; a journey `file` answers the picker (`DWELLER_PICKER`) |
 | P0.S3 | e4b38636 | `evidence:` lines for HTTP >= 400 (fetch, xhr, refused ws), rejections, worker errors; `evidence.log` per journey; `window_evidence_lines` passes (rerun in main). A rejection has no location yet: P0.S7 |
+| P0.S4 | 7984abaa | click/key to frame per step, p95 and loops>100ms in the line and result.json; test.slow: click 304, key 304, loops 2 (rerun in main) |
+| P0.S5 | (this commit) | the table and ranked list below; 5 cards; evidence query fix |
+
+### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
+
+`python3 browser/tools/daily.py run --profile <empty>`: 1 passed, 21 failed.
+
+| Journey | Result | First failing step | loops>100ms |
+|---|---|---|---|
+| youtube.home | FAIL | 2 wait:ytd-rich-item-renderer | 3 |
+| youtube.search | FAIL | 2 click:input[name=search_query] | 4 |
+| youtube.play | FAIL | 2 click:ytd-rich-item-renderer a#thumbnail | 3 |
+| youtube.controls | FAIL | 2 wait:video | 63 |
+| youtube.menus | FAIL | 2 wait:ytd-rich-item-renderer | 3 |
+| youtube.comments | FAIL | 2 wait:video (the journey now waits for ytd-watch-metadata) | 5 |
+| youtube.zhuyin | FAIL | 2 click:input[name=search_query] | 50 |
+| claude.open, .send, .old_chat, .attach, .copy_code | FAIL | 2 (the editor or sidebar) | 5-6 |
+| chatgpt.open, .send, .old_chat | FAIL | 2 (#prompt-textarea or sidebar) | 4-5 |
+| twitch.front | PASS | - | 78 |
+| twitch.play, .chat, .chat_type | FAIL | 2 click:[data-a-target=preview-card-image-link] | 12-14 |
+| x.home, .post, .compose | FAIL | 2 (a tweet or the editor) | 13 |
+
+Ranked failures (journeys blocked), each a card under its owner:
+1. Bot walls, 11: Cloudflare stays at "Verifying..." on claude.ai and
+   chatgpt.com; Twitch's directory cards never load while Kasada's
+   `ips.js` (k.twitchcdn.net) rejects with `Cannot read properties of
+   null (reading 'length')`. Card `cards/daily/P1.S1.md`.
+2. YouTube home stays a gray skeleton (no masthead search box) after
+   15 s; the watch page draws its masthead. 5. Card `cards/daily/P3.S1.md`.
+3. YouTube watch page has no `<video>` element at all; 3 rejections
+   `UnknownError: The operation failed`. 2. Card `cards/daily/P4.S11.md`.
+4. X needs the sign-in (expected logged out), 3; its own errors: a
+   rejection `Cannot assign to read only property 'name' of object`
+   (abs.twimg.com Cw-9YlpW.js:2) and 404s on api.x.com
+   `/1.1/flow/timeline.json`. Card `cards/daily/P1.S5.md`.
+5. A YouTube worker throws `document.querySelectorAll is not a
+   function` (watch page and zhuyin). Card `cards/daily/P2.S8.md`.
+Slow loops: twitch.front 78, youtube.controls 63, youtube.zhuyin 50
+(P3.S2).
+
+Found by the run and fixed in it: a rejection's `at URL` kept the query
+(`ips.js?KP_UIDz=...`); evidence lines now cut it (`window_evidence_lines`
+loads the worker with `?k=secret`).

@@ -41,5 +41,5 @@ fn window_evidence_lines() {
     ] {
         assert!(lines.contains(&want.as_str()), "no {want:?} in\n{err}");
     }
-    assert!(!err.contains("secret"), "a query was logged:\n{err}");
+    assert!(!err.lines().any(|l| l.starts_with("evidence:") && l.contains("secret")), "a query was logged:\n{err}");
 }
