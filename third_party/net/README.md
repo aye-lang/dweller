@@ -27,7 +27,17 @@ BoringSSL is not the newest: from 0.20261020.0 it declares
 `ASN1_STRING_get_length`, which curl 8.23.0 defines for itself, and curl
 does not build. Move to a newer BoringSSL with the next curl release.
 
-No patches. curl is built with its defaults but for: no curl tool, no
+One patch of our own (P1.S4b), `patches/curl-chrome-hello.patch`, applied
+by `build.sh`: on BoringSSL, libcurl's `lib/vtls/openssl.c` sets on each
+SSL what Chrome sets there and libcurl has no option for, ALPS for h2
+(empty settings, the new codepoint 17613) when h2 is in the ALPN list,
+and ECH GREASE. The rest of the ClientHello (ciphers, groups,
+signature algorithms, GREASE, permuted extensions, OCSP, SCT, session
+tickets, brotli certificate compression, trust_anchors) is set by
+`browser/net/client-hello.aye` through libcurl's options and its
+SSL_CTX callback. A patch change rebuilds, as a `build.sh` change does.
+
+curl is built with its defaults but for: no curl tool, no
 libpsl, libidn2, libssh2 or LDAP, the CA bundle `/etc/ssl/cert.pem`
 (`/etc/ssl/certs/ca-certificates.crt` on Linux).
 Against the system libcurl 8.7.1 this drops ldap, smb, NTLM and

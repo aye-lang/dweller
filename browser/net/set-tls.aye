@@ -11,6 +11,7 @@ fn setTls(curl: *mut Curl, sink: *mut Sink) {
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2 as i64)
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2)
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, @ptrCast([*]u8, &mut sink.error_text))
+    setClientHello(curl)
 
     if testCa() |ca| {
         curl_easy_setopt(curl, CURLOPT_CAINFO, ca.ptr)

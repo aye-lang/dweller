@@ -10,7 +10,8 @@
 # boringssl.googlesource.com and nghttp2's GitHub releases, checked by
 # SHA-256 (BoringSSL by its git commit). brotli and zstd are the static
 # libraries of the system's packages (Homebrew on macOS), found with
-# pkg-config. A second run of the same script does nothing.
+# pkg-config. curl gets our patches of third_party/net/patches (P1.S4b).
+# A second run of the same script does nothing.
 #
 #     third_party/net/build.sh        prints the pkgconfig directory
 set -eu
@@ -36,15 +37,16 @@ sha256() {
     fi
 }
 
-# The build is redone when this script (its pins or flags) changes.
-pins=$(sha256 third_party/net/build.sh)
+# The build is redone when this script (its pins or flags) or a patch
+# changes.
+pins=$(for f in third_party/net/build.sh third_party/net/patches/*.patch; do sha256 "$f"; done)
 if [ -f "$lib/pkgconfig/libcurl.pc" ] && [ "$(cat "$top/built" 2>/dev/null)" = "$pins" ]; then
     echo "$lib/pkgconfig"
     exit 0
 fi
 
 missing=
-for tool in cmake ninja go perl git curl tar pkg-config; do
+for tool in cmake ninja go perl git curl tar patch pkg-config; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 if [ -n "$missing" ]; then
@@ -96,6 +98,9 @@ fetch "https://github.com/nghttp2/nghttp2/releases/download/v$nghttp2_version/ng
 rm -rf "$top/src" "$top/build" "$lib" "$top/include" "$top/built"
 mkdir -p "$top/src" "$top/build" "$lib/pkgconfig" "$top/include"
 tar -xzf "$top/dl/curl-$curl_version.tar.gz" -C "$top/src"
+for p in third_party/net/patches/*.patch; do
+    patch -s -p1 -d "$top/src/curl-$curl_version" < "$p" >&2
+done
 tar -xJf "$top/dl/nghttp2-$nghttp2_version.tar.xz" -C "$top/src"
 git init -q "$top/src/boringssl"
 git -C "$top/src/boringssl" fetch -q --depth 1 https://boringssl.googlesource.com/boringssl "$boringssl_commit"

@@ -1,0 +1,30 @@
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -3482,6 +3482,27 @@
+     }
+   }
+ 
++#ifdef OPENSSL_IS_BORINGSSL
++  /* Dweller (third_party/net/patches): what Chrome sets on each SSL
++     (net/socket/ssl_client_socket_impl.cc) and libcurl has no option for:
++     ALPS for h2 with empty settings, on the new codepoint, and ECH
++     GREASE. */
++  {
++    size_t i;
++    SSL_set_alps_use_new_codepoint(octx->ssl, 1);
++    for(i = 0; i < alpns.count; i++) {
++      if(!strcmp(alpns.entries[i], ALPN_H2) &&
++         !SSL_add_application_settings(octx->ssl,
++                                       (const uint8_t *)ALPN_H2,
++                                       ALPN_H2_LENGTH, NULL, 0)) {
++        failf(data, "Error setting ALPS");
++        return CURLE_SSL_CONNECT_ERROR;
++      }
++    }
++    SSL_set_enable_ech_grease(octx->ssl, 1);
++  }
++#endif
++
+   return CURLE_OK;
+ }
+ 
