@@ -2203,6 +2203,7 @@ pub struct Parser {
                 let bm = self.mark()
                 let bf = try self.newFunc(A_EMPTY, bm)
                 self.ast.funcs.items()[bf].method = true
+                self.ast.funcs.items()[bf].class_id = cid
                 let savedAsync = self.in_async
                 let savedGen = self.in_gen
                 self.in_async = false
@@ -2247,11 +2248,11 @@ pub struct Parser {
                     fname = name
                 }
                 let f = try self.functionRestFlags(fname, mstart, !isCtor, isAsync, isGen)
+                self.ast.funcs.items()[f].class_id = cid
                 if isCtor {
                     let fi = &mut self.ast.funcs.items()[f]
                     fi.ctor = true
                     fi.derived = heritage != 0
-                    fi.class_id = cid
                     ctor = f
                     continue
                 }
@@ -2266,6 +2267,7 @@ pub struct Parser {
             let fm = self.mark()
             let f = try self.newFunc(A_EMPTY, fm)
             self.ast.funcs.items()[f].method = true
+            self.ast.funcs.items()[f].class_id = cid
             if self.eat(Tok.Assign) {
                 let outerField = self.in_field
                 self.in_field = true

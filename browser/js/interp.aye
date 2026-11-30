@@ -2885,6 +2885,7 @@ pub struct Interp {
         defer p.tmp.deinit()
         p.strict = self.eval_site != NONE && self.eval_site % 2 == 1
         var root: u32 = 0
+        let first = self.ast.nodes.len()
         if module {
             root = p.moduleProgram() catch |e| {
                 try self.syntaxError(message.bytes())
@@ -2892,6 +2893,12 @@ pub struct Interp {
             }
         } else {
             root = p.program() catch |e| {
+                try self.syntaxError(message.bytes())
+                return JsError.Thrown
+            }
+        }
+        if self.eval_site != NONE {
+            evalPrivateNames(&mut p, first, self.eval_site / 2) catch |e| {
                 try self.syntaxError(message.bytes())
                 return JsError.Thrown
             }
