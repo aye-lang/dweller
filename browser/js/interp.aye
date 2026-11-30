@@ -86,6 +86,7 @@ pub interface Host {
     fn getNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32) JsError!Value
     fn setNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32, v: Value) JsError!bool
     fn hasNamed(self: *mut Self, it: *mut Interp, o: u32, key: u32) bool
+    fn ownNamedKeys(self: *mut Self, it: *mut Interp, o: u32, out: *mut List(u32), all: bool) JsError!void
 }
 
 /// A host object tag with this bit has named properties (see Host).
@@ -1540,6 +1541,9 @@ pub struct Interp {
         }
         try ownFunctionKeys(self, o)
         let first = out.len()
+        if cls == Class.Host && self.namedHost(o) {
+            try self.host.?.ownNamedKeys(self, o, out, all)
+        }
         if cls == Class.TypedArray {
             let n = typedLen(self, o)
             for i in 0..n {

@@ -1,0 +1,22 @@
+// spec: https://dom.spec.whatwg.org/#interface-htmlcollection
+
+import dom
+import js.JsError
+import std.list.List
+import std.map.IntMap
+
+fn listNamedKeys(s: *mut Script, slot: u32, o: u32, out: *mut List(u32)) JsError!void {
+    var seen = IntMap(u32, bool).init(s.alloc)
+
+    defer seen.deinit()
+
+    for h in try listNodes(s, slot) {
+        let doc = &s.active.doc
+
+        try addNamedKey(s, o, doc.attr(h, "id") orelse "", &mut seen, out)
+
+        if doc.namespaceOf(h) == dom.NS_HTML {
+            try addNamedKey(s, o, doc.attr(h, "name") orelse "", &mut seen, out)
+        }
+    }
+}
