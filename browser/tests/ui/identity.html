@@ -1,0 +1,45 @@
+<!doctype html>
+<title>identity</title>
+<!-- tests/browser/window_identity.rs: every place that shows the
+     browser's identity agrees (the request headers, navigator in the
+     page and in a worker, userAgentData); logs the first mismatch or
+     "identity ok", then sets the title to "done". -->
+<p>identity</p>
+<script>
+function brandsHeader(brands) {
+  return brands.map(b => '"' + b.brand + '";v="' + b.version + '"').join(', ');
+}
+
+function fromWorker() {
+  return new Promise(resolve => {
+    const w = new Worker('identity-worker.js');
+    w.onmessage = e => resolve(e.data);
+    w.onerror = e => resolve({ error: e.message });
+  });
+}
+
+async function check() {
+  const ua = navigator.userAgent;
+  const h = (await (await fetch('/fetch-echo')).json()).headers;
+  if (h['user-agent'] !== ua) return 'User-Agent header ' + h['user-agent'] + ' is not ' + ua;
+  const data = navigator.userAgentData;
+  if (!data) return 'no navigator.userAgentData';
+  const worker = await fromWorker();
+  if (worker.userAgent !== ua) return 'worker userAgent ' + worker.userAgent;
+  if (JSON.stringify(worker.brands) !== JSON.stringify(data.brands)) return 'worker brands ' + JSON.stringify(worker.brands);
+  if (h['sec-ch-ua'] !== brandsHeader(data.brands)) return 'Sec-CH-UA ' + h['sec-ch-ua'] + ' is not ' + brandsHeader(data.brands);
+  if (h['sec-ch-ua-mobile'] !== (data.mobile ? '?1' : '?0')) return 'Sec-CH-UA-Mobile ' + h['sec-ch-ua-mobile'];
+  if (h['sec-ch-ua-platform'] !== '"' + data.platform + '"') return 'Sec-CH-UA-Platform ' + h['sec-ch-ua-platform'];
+  const high = await data.getHighEntropyValues(['uaFullVersion', 'fullVersionList']);
+  const chromium = (high.fullVersionList || []).find(b => b.brand === 'Chromium');
+  const chrome = /Chrome\/(\d+)\./.exec(ua);
+  if (!chrome || !chromium || chromium.version.split('.')[0] !== chrome[1]) return 'Chromium full version ' + JSON.stringify(high.fullVersionList) + ' against ' + ua;
+  if (navigator.vendor !== 'Google Inc.') return 'vendor ' + navigator.vendor;
+  if (Object.getOwnPropertyDescriptor(navigator, 'userAgentData') !== undefined) return 'userAgentData is an own property';
+  const d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgentData');
+  if (!d || typeof d.get !== 'function') return 'no userAgentData getter on Navigator.prototype';
+  return 'identity ok';
+}
+
+check().then(line => console.log(line), e => console.log('identity threw ' + e)).then(() => { document.title = 'done'; });
+</script>

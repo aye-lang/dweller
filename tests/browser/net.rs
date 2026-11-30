@@ -24,7 +24,7 @@ fn http() {
     expect(
         &["dump", "--text", &format!("{base}/agent")],
         0,
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1\n",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Dweller/0.1\n",
         "",
     );
     expect(

@@ -67,9 +67,6 @@ let CURLINFO_RESPONSE_CODE: i32 = 2097154
 let CURLINFO_CONTENT_TYPE: i32 = 1048594
 let CURLINFO_REDIRECT_URL: i32 = 1048607
 
-/// The User-Agent: what sites expect of a desktop browser, and the
-/// browser's own name.
-pub let USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Dweller/0.1"
 let ACCEPT_LANGUAGE = "en-US,en;q=0.9"
 let MAX_REDIRECTS: i64 = 20
 let CONNECT_TIMEOUT_MS: i64 = 10000
@@ -432,7 +429,12 @@ fn prepare(alloc: Allocator, curl: *mut Curl, address: [*]u8, at: *Url, req: Req
     sink.partition = req.partition
     let headers = try requestHeaders(alloc, at, req, post, s, sink.context, site)
     curl_easy_setopt(curl, CURLOPT_URL, address)
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT.ptr)
+    // libcurl keeps its own copy of the User-Agent.
+    var agent = text.Builder.init(alloc)
+    defer agent.deinit()
+    try appendUserAgent(&mut agent)
+    try agent.appendByte(0)
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, agent.bytes().ptr)
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "".ptr)
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, CONNECT_TIMEOUT_MS)
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1 as i64)
@@ -516,6 +518,7 @@ fn requestHeaders(alloc: Allocator, at: *Url, req: Request, post: ?*Body, s: ?*m
         list = try addHeader(list, &mut h)
     }
     list = try secFetchHeaders(list, &mut h, req, at, site)
+    list = try clientHintHeaders(list, &mut h, at)
     if s != null && !hasHeader(req.headers, "authorization") && try authHeader(at, &mut h) {
         list = try addHeader(list, &mut h)
     }

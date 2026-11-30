@@ -104,6 +104,8 @@ mod window_dialogs;
 mod window_downloads;
 #[path = "browser/window_evidence.rs"]
 mod window_evidence;
+#[path = "browser/window_identity.rs"]
+mod window_identity;
 #[path = "browser/window_file.rs"]
 mod window_file;
 #[path = "browser/window_ime.rs"]
