@@ -8,7 +8,7 @@ const versionEvent = (type, oldVersion, newVersion) => new G.IDBVersionChangeEve
 function openRequest(name) {
   const req = new G.IDBOpenDBRequest(I.TOKEN);
 
-  I.hide(req, { _n: ++serial, _name: name });
+  I.hide(req, { _n: ++serial, _name: name, _site: I.ak.callSite() });
 
   return req;
 }
@@ -69,6 +69,7 @@ function upgrade(req, f) {
 
   db._upgrade = tx;
   tx._openRequest = req;
+  tx._site = req._site;
   I.keepUpgradeStart(tx, Number(f[4]));
   req._result = db;
   req._tx = tx;
@@ -90,7 +91,7 @@ I.upgradeEnded = function (tx, committed) {
 
     if (!committed || db._closePending) {
       req._result = undefined;
-      req._error = I.error('AbortError', 'The connection was closed or the version change transaction was aborted.');
+      req._error = I.ak.errorSite(I.error('AbortError', 'The connection was closed or the version change transaction was aborted.'), req._site);
     }
 
     I.fire([req], req._error ? I.event('error', true, true) : I.event('success', false, false));
@@ -119,7 +120,7 @@ function settled(req, f) {
 
   if (f[0] === 'deleted') return I.fire([req], versionEvent('success', f[2], null));
 
-  req._error = I.error(f[2], 'The database could not be opened: ' + f[2] + '.');
+  req._error = I.ak.errorSite(I.error(f[2], 'The database could not be opened: ' + f[2] + '.'), req._site);
   I.fire([req], I.event('error', true, true));
 }
 function onEvent(line) {

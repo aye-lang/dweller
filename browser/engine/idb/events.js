@@ -46,7 +46,7 @@ class IDBRequest extends EventTarget {
   constructor(token) {
     I.legal(token);
     super();
-    I.hide(this, { _done: false, _result: undefined, _error: null, _source: null, _tx: null, _op: null });
+    I.hide(this, { _done: false, _result: undefined, _error: null, _source: null, _tx: null, _op: null, _site: 0 });
   }
   get result() {
     if (!this._done) throw I.error('InvalidStateError', "Failed to read the 'result' property from 'IDBRequest': The request has not finished.");

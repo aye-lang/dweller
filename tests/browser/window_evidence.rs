@@ -7,7 +7,8 @@ use super::*;
 /// answered 500 (origin and path pattern, never the query), a refused
 /// WebSocket handshake, unhandled rejections (P0.S7: each at the line
 /// of page script that made its Error, with the API the page called
-/// when the error was made in the engine's built-in JS) and an error
+/// when the error was made in the engine's built-in JS; P0.S7b: also
+/// when IndexedDB made it in a later task) and an error
 /// thrown in a worker (with the place it was thrown).
 #[test]
 fn window_evidence_lines() {
@@ -40,6 +41,7 @@ fn window_evidence_lines() {
         format!("evidence: rejection TypeError: s is not a function at {base}/ui/evidence.html:9"),
         format!("evidence: rejection TypeError: boom2 at {base}/ui/evidence.html:10"),
         format!("evidence: rejection NotSupportedError: Algorithm: Unrecognized name at {base}/ui/evidence.html:11 (from crypto.subtle.digest)"),
+        format!("evidence: rejection VersionError: The database could not be opened: VersionError. at {base}/ui/evidence.html:16 (from indexedDB.open)"),
         format!("evidence: worker error Error: worker boom at {base}/ui/evidence-worker.js:2"),
     ] {
         assert!(lines.contains(&want.as_str()), "no {want:?} in\n{err}");

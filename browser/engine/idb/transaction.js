@@ -10,7 +10,7 @@ class IDBTransaction extends G.EventTarget {
   constructor(token, db, mode, scope, id, durability) {
     I.legal(token);
     super();
-    I.hide(this, { _db: db, _mode: mode, _scope: scope, _id: id, _durability: durability, _started: true, _state: 'active', _queue: [], _scheduled: false, _error: null, _handles: new Map(), _openRequest: null, _before: null });
+    I.hide(this, { _db: db, _mode: mode, _scope: scope, _id: id, _durability: durability, _started: true, _state: 'active', _queue: [], _scheduled: false, _error: null, _handles: new Map(), _openRequest: null, _before: null, _site: ak.callSite() });
   }
   get objectStoreNames() { return I.names(this._mode === 'versionchange' ? Array.from(this._db._stores.keys()) : this._scope); }
   get mode() { return this._mode; }
@@ -80,6 +80,7 @@ I.request = function (source, tx, op, reused) {
   req._source = req._source || source;
   req._tx = tx;
   req._op = op;
+  req._site = ak.callSite();
   req._done = false;
   tx._queue.push(req);
   I.schedule(tx);
@@ -142,7 +143,7 @@ function pump(tx) {
     ev = I.event('success', false, false);
   } catch (e) {
     req._result = undefined;
-    req._error = e;
+    req._error = ak.errorSite(e, req._site);
     ev = I.event('error', true, true);
   }
 
@@ -163,7 +164,7 @@ I.abortTransaction = function (tx, error) {
   const pending = tx._queue.splice(0).filter(req => !req._internal);
 
   finish(tx);
-  tx._error = error;
+  tx._error = ak.errorSite(error, tx._site);
 
   if (tx._mode === 'versionchange') I.revertUpgrade(tx);
 
@@ -173,7 +174,7 @@ I.abortTransaction = function (tx, error) {
     for (const req of pending) {
       req._done = true;
       req._result = undefined;
-      req._error = I.error('AbortError', 'The transaction was aborted, so the request cannot be fulfilled.');
+      req._error = ak.errorSite(I.error('AbortError', 'The transaction was aborted, so the request cannot be fulfilled.'), req._site);
       I.fire([req, tx, tx._db], I.event('error', true, true));
     }
 

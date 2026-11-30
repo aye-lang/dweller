@@ -41,8 +41,8 @@ fn noteErrorSite(it: *mut Interp, o: u32, any_op: bool) {
         return
     }
     let frames = it.frames.items()
-    var k = frames.len
-    var cand = it.call_site
+    let k = frames.len
+    let cand = it.call_site
     if any_op && k > 0 {
         let fo = frames[k - 1].func
         var page = true
@@ -68,18 +68,70 @@ fn noteErrorSite(it: *mut Interp, o: u32, any_op: bool) {
         }
     }
     var api = false
+    let node = callerNode(it, &mut api)
+    if node != 0 {
+        it.heap.obj(o).data = ObjData.Site { node: node, api: api }
+    }
+}
+
+// The innermost call node of page script among the native call running
+// and the calls that made each frame, or 0; `api` is set when the
+// engine's built-in JS ran between.
+fn callerNode(it: *Interp, api: *mut bool) u32 {
+    let frames = it.frames.items()
+    var k = frames.len
+    var cand = it.call_site
     while true {
         if isPageNode(it, cand) {
-            it.heap.obj(o).data = ObjData.Site { node: cand, api: api }
-            return
+            return cand
         }
         if k == 0 {
-            return
+            return 0
         }
         if cand != 0 {
-            api = true
+            api.* = true
         }
         k -= 1
         cand = frames[k].site
     }
+    return 0
+}
+
+/// callSite(): the page's call running, as an opaque number for
+/// errorSite (0 for none), for the engine's built-in JS that makes an
+/// error later, in a task of its own (IndexedDB).
+pub fn hostCallSite(it: *mut Interp, a: Args) JsError!Value {
+    var api = false
+    let node = callerNode(it, &mut api)
+    if node == 0 {
+        return numVal(0)
+    }
+    var t = node as f64 * 2
+    if api {
+        t += 1
+    }
+    return numVal(t)
+}
+
+/// errorSite(err, site): records on Error object `err` that it was made
+/// by the page's call `site` (from callSite), unless it already names
+/// one; returns `err`.
+pub fn hostErrorSite(it: *mut Interp, a: Args) JsError!Value {
+    let v = it.arg(a, 0)
+    let o = objectOf(v)
+    var n: f64 = 0
+    match it.arg(a, 1) {
+        .Num { n: x } => {
+            n = x
+        }
+        _ => {}
+    }
+    if o == NONE || it.heap.obj(o).class != Class.Error || !(it.heap.obj(o).data is .None) || !(n >= 2 && n < 8589934592) {
+        return v
+    }
+    let t = n as u32
+    if isPageNode(it, t / 2) {
+        it.heap.obj(o).data = ObjData.Site { node: t / 2, api: t % 2 == 1 }
+    }
+    return v
 }
