@@ -4,6 +4,9 @@ import js.JsError
 
 fn runWorkerSource(it: *mut Interp, l: *mut Link, source: []u8) JsError!void {
     if !l.module {
+        // Its statements' place is the worker's URL (lastStatementPlace).
+        it.source_url = try it.intern(l.href)
+        defer it.source_url = 0
         _ = try it.runScript(source)
 
         return

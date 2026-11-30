@@ -1,5 +1,6 @@
 import js
 import js.Interp
+import perf
 import std.text
 
 fn reportError(it: *mut Interp, l: *mut Link) {
@@ -8,6 +9,13 @@ fn reportError(it: *mut Interp, l: *mut Link) {
 
     js.describeThrown(it, &mut b, "Uncaught ") catch |e| {}
     it.exception = js.Value.Undefined
+
+    // After "Uncaught ".
+    if b.len() >= 9 {
+        var line: u32 = 0
+        let script = js.lastStatementPlace(it, &mut line)
+        perf.noteScriptError("worker error", b.bytes()[9..], script, line)
+    }
 
     let m = l.seal(false, ERROR, b.bytes()) catch return
     l.toPage(m) catch |e| {

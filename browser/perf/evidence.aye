@@ -1,0 +1,184 @@
+// Evidence lines (docs/plans/daily.md, P0.S3): what a page saw go wrong
+// that telemetry does not keep, as "evidence: ..." lines on stderr with
+// the console echo (DWELLER_CONSOLE), for `tools/daily.py run` to copy
+// into a journey's evidence.log. An answer of HTTP status 400 or more to
+// a script's request (origin and path pattern, never a query), an
+// unhandled rejection, an error thrown in a worker.
+//
+// Any thread (workers call it): each line is built on the stack and
+// written at once.
+
+import std
+import std.text
+
+let MAX_EVIDENCE: usize = 1024
+
+var evidence_on: bool = false
+
+struct EvidenceLine {
+    b: [1024]u8
+    n: usize
+
+    fn add(self: *mut Self, s: []u8) {
+        for c in s {
+            self.addByte(c)
+        }
+    }
+
+    // One byte, keeping room for the newline.
+    fn addByte(self: *mut Self, c: u8) {
+        if self.n + 1 < MAX_EVIDENCE {
+            self.b[self.n] = c
+            self.n += 1
+        }
+    }
+
+    fn addUint(self: *mut Self, v: u64) {
+        var digits = [20]u8{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+        var n: usize = 0
+        var x = v
+        while true {
+            digits[19 - n] = '0' + (x % 10) as u8
+            n += 1
+            x /= 10
+            if x == 0 {
+                break
+            }
+        }
+        self.add(digits[20 - n..])
+    }
+
+    fn write(self: *mut Self) {
+        self.b[self.n] = '\n'
+        std.fs.stderr().write(self.b[..self.n + 1]) catch |e| {}
+    }
+}
+
+fn evidenceLine() EvidenceLine {
+    var l = EvidenceLine { b: @zeroed([1024]u8), n: 0 }
+    l.add("evidence: ")
+    return l
+}
+
+/// Evidence lines are written from now on (engine.setConsoleEcho).
+pub fn setEvidence(on: bool) {
+    evidence_on = on
+}
+
+/// The answer `status` (0: a WebSocket handshake refused) to a script's
+/// request to `href` by `api` ("fetch", "xhr", "ws"):
+/// "evidence: http 403 fetch https://host /api/*/chat".
+pub fn noteHttpError(api: []u8, status: u64, href: []u8) {
+    if !evidence_on {
+        return
+    }
+    var l = evidenceLine()
+    l.add("http ")
+    if status == 0 {
+        l.add("refused")
+    } else {
+        l.addUint(status)
+    }
+    l.addByte(' ')
+    l.add(api)
+    l.addByte(' ')
+    var o = @zeroed([256]u8)
+    let n = originOf(href, o[..])
+    l.add(o[..n])
+    l.addByte(' ')
+    addPathPattern(&mut l, href)
+    l.write()
+}
+
+/// An error a script did not handle: `what` ("rejection", "worker
+/// error"), the first line of `message`, and where it was thrown when
+/// known: "evidence: rejection TypeError: x at https://host/a.js:12".
+pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32) {
+    if !evidence_on {
+        return
+    }
+    var l = evidenceLine()
+    l.add(what)
+    l.addByte(' ')
+    var stop: usize = 0
+    while stop < message.len && message[stop] != '\n' && message[stop] != '\r' {
+        stop += 1
+    }
+    l.add(message[..stop])
+    if script.len > 0 {
+        l.add(" at ")
+        l.add(script)
+        if line > 0 {
+            l.addByte(':')
+            l.addUint(line as u64)
+        }
+    }
+    l.write()
+}
+
+// The path of `href` without its query and fragment, each segment that
+// looks like an id or a token (idLike) as "*".
+fn addPathPattern(l: *mut EvidenceLine, href: []u8) {
+    var i: usize = 0
+    // After "scheme://host".
+    if text.indexOf(href, "://") |at| {
+        i = at + 3
+        while i < href.len && href[i] != '/' && href[i] != '?' && href[i] != '#' {
+            i += 1
+        }
+    }
+    if i >= href.len || href[i] != '/' {
+        l.addByte('/')
+        return
+    }
+    var stop = i
+    while stop < href.len && href[stop] != '?' && href[stop] != '#' {
+        stop += 1
+    }
+    while i < stop {
+        // href[i] is '/'.
+        l.addByte('/')
+        i += 1
+        var k = i
+        while k < stop && href[k] != '/' {
+            k += 1
+        }
+        let seg = href[i..k]
+        if idLike(seg) {
+            l.addByte('*')
+        } else {
+            l.add(seg)
+        }
+        i = k
+    }
+}
+
+// A path segment of 3 or more digits, of 8 or more hex digits (and
+// dashes: a UUID), or of 16 or more base64url characters, with a digit.
+fn idLike(seg: []u8) bool {
+    if seg.len < 3 {
+        return false
+    }
+    var digits: usize = 0
+    var hex = true
+    var b64 = true
+    for c in seg {
+        let d = c >= '0' && c <= '9'
+        if d {
+            digits += 1
+        }
+        if !(d || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-') {
+            hex = false
+        }
+        if !(d || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '+' || c == '=') {
+            b64 = false
+        }
+    }
+    if digits == seg.len {
+        return true
+    }
+    if digits == 0 {
+        return false
+    }
+    return (hex && seg.len >= 8) || (b64 && seg.len >= 16)
+}

@@ -102,6 +102,8 @@ mod window_clipboard;
 mod window_dialogs;
 #[path = "browser/window_downloads.rs"]
 mod window_downloads;
+#[path = "browser/window_evidence.rs"]
+mod window_evidence;
 #[path = "browser/window_file.rs"]
 mod window_file;
 #[path = "browser/window_ime.rs"]

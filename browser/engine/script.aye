@@ -135,6 +135,7 @@ pub fn setRealClock(on: bool) {
 /// to stderr as they happen.
 pub fn setConsoleEcho(on: bool) {
     echo_console = on
+    perf.setEvidence(on)
 }
 
 struct Wrapper {
@@ -1402,6 +1403,13 @@ fn reportException(s: *mut Script) AllocError!void {
     if perf.telemetryOn() {
         noteUncaught(s, b.bytes(), "Uncaught ")
     }
+    // A service worker's own page (sw/scope.js).
+    if s.page.worker != 0 {
+        var line: u32 = 0
+        let script = js.lastStatementPlace(&s.it, &mut line)
+        // After "Uncaught ".
+        perf.noteScriptError("worker error", b.bytes()[9..], script, line)
+    }
     let thrown = s.it.exception
     s.it.exception = Value.Undefined
     try addConsole(s, "[error] ", b.bytes())
@@ -1529,6 +1537,9 @@ fn runCleanups(p: *mut Page) AllocError!bool {
 fn reportRejections(s: *mut Script) AllocError!void {
     let base = s.it.stack.len()
     defer s.it.truncate(base)
+    // Where the checkpoint's last statement was (takeUnhandled runs more).
+    var line: u32 = 0
+    let script = js.lastStatementPlace(&s.it, &mut line)
     enter(s)
     let list = s.it.takeUnhandled() catch |e| {
         leave(s)
@@ -1551,6 +1562,8 @@ fn reportRejections(s: *mut Script) AllocError!void {
         if perf.telemetryOn() {
             noteUncaught(s, b.bytes(), "Uncaught (in promise) ")
         }
+        // After "Uncaught (in promise) ".
+        perf.noteScriptError("rejection", b.bytes()[22..], script, line)
         s.it.exception = Value.Undefined
         try addConsole(s, "[error] ", b.bytes())
     }

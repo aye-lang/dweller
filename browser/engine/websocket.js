@@ -140,6 +140,8 @@ class WebSocket extends EventTarget {
 
       // https://websockets.spec.whatwg.org/#dom-websocket-close : closed before it was established, the connection failed, whatever the network did meanwhile.
       if (this._failed) [clean, code, data] = [false, 1006, ''];
+      // Closed before it opened, and not by the page: the handshake was refused.
+      else if (this._state === CONNECTING) ak.evidenceHttp(this._url, 0, 'ws');
 
       this._state = CLOSED;
       if (!clean) this._fire(new Event('error'));

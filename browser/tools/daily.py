@@ -7,8 +7,10 @@
 `run` starts the window once per journey on a copy of the profile
 (DWELLER_PROFILE; the owner's profile is never written), feeds the steps
 as `--events` words of browser/ui/script.aye and writes the evidence to
-<out>/<date>/<journey>/: result.json, screen.png, stderr.log, console.log
-and telemetry.jsonl. A `go` path that is not a URL is taken from the
+<out>/<date>/<journey>/: result.json, screen.png, stderr.log, console.log,
+evidence.log (the `evidence:` lines: HTTP errors, unhandled rejections,
+worker errors; their count is result.json's evidence_lines) and
+telemetry.jsonl. A `go` path that is not a URL is taken from the
 current directory. Exit 1 when a journey failed.
 """
 import argparse
@@ -206,7 +208,7 @@ def outcome(journey, words, stderr, code):
 
 def run_journey(args, journey, folder):
     """Runs one journey in the window; writes its evidence to folder; returns its result."""
-    result = {"id": journey["id"], "pass": False, "failed_step": None, "reason": "", "seconds": 0.0}
+    result = {"id": journey["id"], "pass": False, "failed_step": None, "reason": "", "seconds": 0.0, "evidence_lines": 0}
     try:
         start, words, limit = plan(journey)
     except ValueError as err:
@@ -234,6 +236,9 @@ def run_journey(args, journey, folder):
         result["seconds"] = round(time.monotonic() - began, 1)
         (folder / "stderr.log").write_text(stderr)
         (folder / "console.log").write_text("".join(line + "\n" for line in stderr.splitlines() if CONSOLE_LINE.match(line)))
+        evidence = [line for line in stderr.splitlines() if line.startswith("evidence: ")]
+        (folder / "evidence.log").write_text("".join(line + "\n" for line in evidence))
+        result["evidence_lines"] = len(evidence)
         # The copy has no telemetry of its own: every line is this run's.
         (folder / "telemetry.jsonl").write_text("".join(p.read_text() for p in sorted((profile / "telemetry").glob("*.jsonl"))))
         if code is None:
