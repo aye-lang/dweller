@@ -256,6 +256,7 @@ what goes wrong is a card the next morning without the owner writing it.
 | P1.S3 | (main) | system libcurl 8.7.1 + LibreSSL 3.3.6 cannot match Chrome: JA4 `t13d497h2` vs Chrome `t13d1517h2`, H2 SETTINGS, pseudo-header and header order differ. Decided: own libcurl on BoringSSL + nghttp2, static; steps P1.S4a-d in `cards/daily/P1.S3.md` |
 | P1.S4a | 1467c701 | own static libcurl 8.23.0 on BoringSSL 0.20260929.0 + nghttp2 1.71.0, brotli, zstd (`third_party/net/build.sh`); T1 `curl_version` names BoringSSL failed before, passes after; net:: 33, websocket:: 2 pass. Live (main): JA4 now `t13d1710h2` (Chrome `t13d1517h2`), a real https page loads. Binary +4.1 MB. Decided: CI first (P1.S4a2); raise the BoringSSL pin when curl 8.24 ships (2026-12-09); ldap/smb/NTLM/Kerberos dropped (unused); woff2's second brotli copy left (works) |
 | P1.S4a2 | 7cfe0a44 | CI workflows cache and build the net stack (`net-<os>-<arch>-hash(third_party/net)`); the Linux branch fixed (static lib lookup, CA bundle path) and built in Docker ubuntu:24.04 arm64; x86_64 is checked by the PR's CI |
+| P1.S4b | 21df3b43 | ClientHello as Chrome 158's (`browser/net/client-hello.aye` + a 21-line libcurl patch for ALPS and ECH GREASE): `net_client_hello` failed before (`t13d1710h2`), passes after; live (main): JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99` equals Chrome's on two connections with different extension order. 51764 is trust_anchors (sent empty, as BoringSSL documents) |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
