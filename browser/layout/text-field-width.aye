@@ -1,0 +1,13 @@
+import font
+import std.math
+
+// chromium: third_party/blink/renderer/core/layout/layout_box.cc (TextFieldIntrinsicInlineSize)
+fn textFieldWidth(t: *mut Tree, f: font.Font, size: i64) f64 {
+    if hasInvalidAvgCharWidth(f.family) { return math.ceil(t.measure.width(f, "0") * size as f64) }
+
+    let x = t.measure.width(f, "x")
+    let avg = math.max(x, math.round(x))
+    let extra = math.max(0.0, math.round(t.measure.metrics(f).ascent) - avg)
+
+    return math.ceil(avg * size as f64 + extra)
+}

@@ -618,6 +618,17 @@ are in `browser/COMPILER_GAPS.md`.
     `grid` is still a block container, as Blink's
     `LayoutTextControlSingleLine` is a block flow; a flex or grid
     `button` keeps the flex/grid rules.
+    Text-field width (`layout/text-field-width.aye`, after Blink's
+    `TextFieldIntrinsicInlineSize` in `layout_box.cc`,
+    `GetAvgCharWidth` and `HasValidAvgCharWidth` in
+    `forms/layout_text_control.cc`, and `simple_font_data.cc`): with
+    `width: auto` the content width is `ceil(c * size + max(0,
+    round(ascent) - c))`, `c` the larger of the advance of `x` and its
+    rounding (macOS's average and maximum character widths); a first
+    family on Blink's invalid-average-width list uses `size` times the
+    advance of `0`. A block-level control (`display: block`, or a text
+    field with `display: flex`) keeps this width instead of filling its
+    containing block, as a flex item does.
   - *Window* (`ui/forms.aye`): click, Tab and Shift+Tab focus; a focus
     ring; typing (SDL text input, so IME and UTF-8), Backspace, Delete,
     arrows, Home/End, Shift to select, Cmd+A/C/X/V (SDL clipboard);
