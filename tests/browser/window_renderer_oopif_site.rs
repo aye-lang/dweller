@@ -61,7 +61,7 @@ fn window_renderer_oopif_site_redirect() {
     let state = run_site(&srv.base, "oopif.html?hop", "site", &shot, "renderer:loaded renderer:child frame");
     let children = kids(&state);
     assert_eq!(children.len(), 1, "the redirected frame has a renderer of its own\n{state}");
-    assert!(children[0].contains(" http://localhost frame 200 100 at 22 40 "), "{state}");
+    assert!(children[0].contains(" http://localhost frame 200 100 at 22 36 "), "{state}");
     assert!(children[0].ends_with(" title Child localhost?hop"), "{state}");
     assert_ne!(pid(children[0]), pid(line(&state, "renderer ")), "{state}");
     assert!(state.contains("\nrenderer-site http://127.0.0.1\n"), "{state}");
@@ -78,7 +78,7 @@ fn window_renderer_oopif_site_redirect() {
     let state = run_site(&srv.base, "oopif.html?away", "site", &shot, grown);
     let children = kids(&state);
     assert!(line(&state, "renderer ").ends_with(" title Parent"), "{state}");
-    assert!(children.len() == 1 && children[0].contains(" http://127.0.0.1 frame 260 130 at 22 40 "), "{state}");
+    assert!(children.len() == 1 && children[0].contains(" http://127.0.0.1 frame 260 130 at 22 36 "), "{state}");
 }
 
 /// Q2.15b: a `blob:` URL has the site of its inner origin. A page of

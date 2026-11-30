@@ -47,11 +47,11 @@ fn window_renderer_messages_history_then_navigate() {
     let page = format!("{}/ui/history-then-navigate.html", srv.base);
     let cases = [
         (62, "?to", "2 of 2", "?replaced", "1 of 2", "replaceState, location.href"),
-        (106, "?to", "3 of 3", "?pushed", "2 of 3", "pushState, location.href"),
-        (150, "?to", "3 of 3", "?a", "2 of 3", "pushState twice, replaceState, location.replace"),
-        (194, "?to", "2 of 2", "?replaced", "1 of 2", "location.href, replaceState"),
-        (282, "?q=sent", "2 of 2", "?replaced", "1 of 2", "replaceState, form.submit"),
-        (326, "?linked", "2 of 2", "?replaced", "1 of 2", "replaceState, link click"),
+        (102, "?to", "3 of 3", "?pushed", "2 of 3", "pushState, location.href"),
+        (142, "?to", "3 of 3", "?a", "2 of 3", "pushState twice, replaceState, location.replace"),
+        (182, "?to", "2 of 2", "?replaced", "1 of 2", "location.href, replaceState"),
+        (262, "?q=sent", "2 of 2", "?replaced", "1 of 2", "replaceState, form.submit"),
+        (302, "?linked", "2 of 2", "?replaced", "1 of 2", "replaceState, link click"),
     ];
     for (y, search, at, back_search, back_at, what) in cases {
         let to = format!("renderer:loaded click:50,{y} renderer:input renderer:loaded");
@@ -64,7 +64,7 @@ fn window_renderer_messages_history_then_navigate() {
         assert!(state.contains(&format!("\naddress {page}{back_search}\nhistory {back_at}\n")), "{what}, back:\n{state}");
     }
 
-    let (state, err) = run_page(&srv.base, "history-then-navigate.html", "tab", "renderer:loaded click:50,238 renderer:input renderer:loaded");
+    let (state, err) = run_page(&srv.base, "history-then-navigate.html", "tab", "renderer:loaded click:50,222 renderer:input renderer:loaded");
     assert!(err.is_empty(), "replaceState, reload: {err}\n{state}");
     assert!(state.contains(&format!("\naddress {page}?replaced\nhistory 1 of 1\n")), "replaceState, reload:\n{state}");
 }

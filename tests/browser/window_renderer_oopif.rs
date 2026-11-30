@@ -61,9 +61,9 @@ fn window_renderer_oopif_pixels() {
     let shot = scratch().join("oopif_site.png");
     let grow = "click:60,52";
     let cases = [
-        ("", String::new(), "renderer:child".to_string(), "frame 200 100 at 22 40 "),
-        ("?scroll", "move:300,300 wheel:-2 frame frame".to_string(), "renderer:child move:300,300 wheel:-2 renderer:input renderer:child".to_string(), "frame 200 100 at 22 -40 "),
-        ("", format!("{grow} frame frame"), format!("renderer:child {grow} renderer:input renderer:child"), "frame 260 130 at 22 40 "),
+        ("", String::new(), "renderer:child".to_string(), "frame 200 100 at 22 36 "),
+        ("?scroll", "move:300,300 wheel:-2 frame frame".to_string(), "renderer:child move:300,300 wheel:-2 renderer:input renderer:child".to_string(), "frame 200 100 at 22 -44 "),
+        ("", format!("{grow} frame frame"), format!("renderer:child {grow} renderer:input renderer:child"), "frame 260 130 at 22 36 "),
         ("?remove", format!("{grow} frame frame"), format!("renderer:child {grow} renderer:input frame frame"), ""),
     ];
     for (query, in_process, site, child) in &cases {
@@ -155,7 +155,7 @@ fn window_renderer_oopif_crash() {
 
     let (w, h, a) = png_rgba(&std::fs::read(&shot).unwrap());
     let (_, _, b) = png_rgba(&std::fs::read(&golden).unwrap());
-    let inside = |x: usize, y: usize| (22..222).contains(&x) && (80..180).contains(&y);
+    let inside = |x: usize, y: usize| (22..222).contains(&x) && (76..176).contains(&y);
     for y in 0..h {
         for x in 0..w {
             let i = (y * w + x) * 4;
