@@ -3,18 +3,19 @@ import js.Interp
 import perf
 import std.text
 
+let UNCAUGHT = "Uncaught "
+
 fn reportError(it: *mut Interp, l: *mut Link) {
     var b = text.Builder.init(it.alloc)
     defer b.deinit()
 
-    js.describeThrown(it, &mut b, "Uncaught ") catch |e| {}
+    js.describeThrown(it, &mut b, UNCAUGHT) catch |e| {}
     it.exception = js.Value.Undefined
 
-    // After "Uncaught ".
-    if b.len() >= 9 {
+    if b.len() >= UNCAUGHT.len {
         var line: u32 = 0
         let script = js.lastStatementPlace(it, &mut line)
-        perf.noteScriptError("worker error", b.bytes()[9..], script, line, "")
+        perf.noteScriptError("worker error", b.bytes()[UNCAUGHT.len..], script, line, "")
     }
 
     let m = l.seal(false, ERROR, b.bytes()) catch return
