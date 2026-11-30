@@ -1,0 +1,42 @@
+import net
+import perf
+import std
+import std.mem.AllocError
+import std.mem.Allocator
+import std.text
+
+fn originTelemetry(tmp: Allocator, profile: []u8, day: []u8, href: []u8) AllocError![]u8 {
+    var out = text.Builder.init(tmp)
+
+    try appendOriginTelemetry(&mut out, tmp, try dayFiles(tmp, try net.joinPath(tmp, profile, "telemetry"), day), try siteNeedle(tmp, href))
+
+    return out.bytes()
+}
+
+fn appendOriginTelemetry(out: *mut text.Builder, tmp: Allocator, paths: [][]u8, site: []u8) AllocError!void {
+    for path in paths {
+        let bytes = std.fs.readFile(tmp, path) catch |e| { continue }
+
+        try appendSiteLines(out, bytes, site)
+    }
+}
+
+fn siteNeedle(tmp: Allocator, href: []u8) AllocError![]u8 {
+    var o = @zeroed([256]u8)
+    let n = perf.originOf(href, o[..])
+    var site = text.Builder.init(tmp)
+
+    try site.append("\"site\":\"")
+    try site.append(o[..n])
+    try site.appendByte('"')
+
+    return site.bytes()
+}
+
+fn appendSiteLines(out: *mut text.Builder, bytes: []u8, site: []u8) AllocError!void {
+    var lines = text.split(bytes, "\n")
+
+    while lines.next() |line| {
+        if text.indexOf(line, site) != null { try appendLine(out, line) }
+    }
+}

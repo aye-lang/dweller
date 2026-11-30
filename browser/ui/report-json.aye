@@ -1,0 +1,39 @@
+import agent
+import net
+import std.mem.AllocError
+import std.text
+
+fn reportJson(p: *ReportPlace, slot: *TabSlot) AllocError![]u8 {
+    var json = text.Builder.init(p.tmp)
+    var w = agent.Writer.init(&mut json)
+
+    try writeReportJson(&mut w, p, slot)
+
+    return json.bytes()
+}
+
+fn writeReportJson(w: *mut agent.Writer, p: *ReportPlace, slot: *TabSlot) AllocError!void {
+    try w.beginObject()
+    try writePageFields(w, p, slot)
+    try writeRunFields(w, slot)
+    try w.endObject()
+    try w.out.appendByte('\n')
+}
+
+fn writePageFields(w: *mut agent.Writer, p: *ReportPlace, slot: *TabSlot) AllocError!void {
+    try writeString(w, "url", p.href)
+    try writeString(w, "title", reportTitle(slot))
+    try writeString(w, "time", p.time)
+}
+
+fn writeRunFields(w: *mut agent.Writer, slot: *TabSlot) AllocError!void {
+    try writeString(w, "version", net.DWELLER_VERSION)
+    try writeString(w, "process", processMode())
+    try w.key("evidence_lines")
+    try w.int(slot.report.evidence.len() as i64)
+}
+
+fn writeString(w: *mut agent.Writer, key: []u8, value: []u8) AllocError!void {
+    try w.key(key)
+    try w.string(value)
+}

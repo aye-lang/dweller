@@ -1,0 +1,40 @@
+import net
+import std
+import std.list.List
+import std.mem.AllocError
+import std.mem.Allocator
+import std.sort
+import std.text
+
+fn dayFiles(tmp: Allocator, dir: []u8, day: []u8) AllocError![][]u8 {
+    var paths = List([]u8).init(tmp)
+
+    try appendDayFiles(&mut paths, tmp, dir, day)
+    sort.sort([]u8, paths.items(), nameBefore)
+
+    return paths.items()
+}
+
+fn appendDayFiles(paths: *mut List([]u8), tmp: Allocator, dir: []u8, day: []u8) AllocError!void {
+    let entries = std.fs.readDir(tmp, dir) catch |e| { return }
+
+    for e in entries.items {
+        if text.startsWith(e.name, day) && text.endsWith(e.name, ".jsonl") { try paths.append(try net.joinPath(tmp, dir, e.name)) }
+    }
+}
+
+fn nameBefore(a: []u8, b: []u8) bool {
+    let same = commonPrefix(a, b)
+
+    if same < a.len && same < b.len { return a[same] < b[same] }
+
+    return a.len < b.len
+}
+
+fn commonPrefix(a: []u8, b: []u8) usize {
+    var i: usize = 0
+
+    while i < a.len && i < b.len && a[i] == b[i] { i += 1 }
+
+    return i
+}

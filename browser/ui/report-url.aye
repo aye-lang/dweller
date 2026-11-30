@@ -1,0 +1,16 @@
+import std.mem.AllocError
+import std.mem.Allocator
+import std.text
+
+fn reportUrl(tmp: Allocator, href: []u8) AllocError![]u8 {
+    var b = text.Builder.init(tmp)
+
+    try appendWithoutUserinfo(&mut b, href, userinfoAt(href))
+
+    return prefixUntil(b.bytes(), "?#")
+}
+
+fn appendWithoutUserinfo(b: *mut text.Builder, href: []u8, userinfo: Span) AllocError!void {
+    try b.append(href[..userinfo.start])
+    try b.append(href[userinfo.end..])
+}

@@ -5,10 +5,6 @@ import std.mem.AllocError
 import std.mem.Allocator
 import std.text
 
-// What a tab's report keeps of its page (save-report.aye): its last
-// console messages and evidence lines, whether or not they are echoed
-// to stderr; from its renderer (ipc ReportLines) or, a page of this
-// process, from perf.takeReportLines.
 let MAX_REPORT_CONSOLE: usize = 500
 let MAX_REPORT_EVIDENCE: usize = 200
 
@@ -29,46 +25,42 @@ fn freeReportLines(r: *mut ReportLines) {
     r.evidence.deinit()
 }
 
-/// Keeps `lines` (each ends with a NUL, perf/report-lines.aye): an
-/// "evidence: " line as evidence, any other as a console message.
-fn keepReportLines(r: *mut ReportLines, lines: []u8) AllocError!void {
-    var start: usize = 0
-
-    for i, c in lines {
-        if c != 0 { continue }
-
-        let line = lines[start..i]
-
-        start = i + 1
-
-        if text.startsWith(line, "evidence: ") {
-            try keepLine(&mut r.evidence, MAX_REPORT_EVIDENCE, line)
-        } else {
-            try keepLine(&mut r.console, MAX_REPORT_CONSOLE, line)
-        }
+fn keepReportLines(r: *mut ReportLines, nul_ended: []u8) AllocError!void {
+    for i, c in nul_ended {
+        if c == 0 { try keepReportLine(r, afterLast(nul_ended[..i], 0)) }
     }
+}
+
+fn keepReportLine(r: *mut ReportLines, line: []u8) AllocError!void {
+    if text.startsWith(line, "evidence: ") { return keepLine(&mut r.evidence, MAX_REPORT_EVIDENCE, line) }
+
+    try keepLine(&mut r.console, MAX_REPORT_CONSOLE, line)
 }
 
 fn keepLine(ring: *mut List([]mut u8), max: usize, line: []u8) AllocError!void {
     if ring.len() >= max { ring.alloc.free(ring.orderedRemove(0)) }
 
-    let owned = try ring.alloc.alloc(0 as u8, line.len)
-
-    std.mem.copy(owned, line)
-
-    try ring.append(owned)
+    try ring.append(try copyOf(ring.alloc, line))
 }
 
-/// The lines the pages of this process kept, for the shown tab.
+fn copyOf(alloc: Allocator, s: []u8) AllocError![]mut u8 {
+    let out = try alloc.alloc(0 as u8, s.len)
+
+    std.mem.copy(out, s)
+
+    return out
+}
+
 fn takeLocalReportLines(ui: *mut Ui) AllocError!void {
     var lines = text.Builder.init(ui.alloc)
     defer lines.deinit()
 
     try perf.takeReportLines(&mut lines)
+    try keepShownReportLines(ui, lines.bytes())
+}
 
-    if lines.len() == 0 { return }
-
+fn keepShownReportLines(ui: *mut Ui, nul_ended: []u8) AllocError!void {
     let slot = ui.slots[ui.active] orelse return
 
-    try keepReportLines(&mut slot.report, lines.bytes())
+    try keepReportLines(&mut slot.report, nul_ended)
 }
