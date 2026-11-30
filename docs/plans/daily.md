@@ -108,6 +108,7 @@ failure.
 | P0.S7 | an unhandled rejection's `evidence:` line names where the promise was rejected (script URL:line): the engine keeps no stack for Error objects today, so the line has the message only (found in P0.S3) | window test: a rejection in a page script gives its URL:line | P0.S3 |
 | P0.S7b | IndexedDB requests keep the page call site of `indexedDB.open`, `transaction`, `get`... so a DOMException made later in `I.task` (`browser/engine/idb/*.js`) names it (YouTube's `UnknownError`, found in P0.S7) | window test: a failing IndexedDB open names its call line | P0.S7 |
 | P0.S8 | line numbers of an inline `<script>` count from the start of the document, as browsers do, not from the script's first line (found in P0.S7) | window test: an error in the second inline script reports its document line | – |
+| P0.S9 | an uncaught exception (a script's or a handler's throw, not a rejection) gives an `evidence: uncaught ...` line with `at URL:line`, and `ErrorEvent.filename`/`lineno` and `window.onerror`'s arguments carry them (today 0; found in P0.S8) | window test: a throw in an external script and in a click handler give their lines; `onerror` sees them | P0.S8 |
 
 Journeys (22; the first count of 18 was wrong):
 - YouTube: home feed shows; type a query with the keyboard and submit;
@@ -246,6 +247,8 @@ what goes wrong is a card the next morning without the owner writing it.
 | P0.S6 | 61b5df0e | Cmd+Shift+E saves `<profile>/reports/<UTC day>/<HHMMSS>-<host>/` (report.json, screen.png, console.log, evidence.log, telemetry.jsonl); console and evidence lines now reach the browser process always (IPC `ReportLines`); `window_report_key` passes (rerun in main). Not kept: a cross-site iframe's lines |
 | P0.S7 | 1e48c421 | an Error keeps the page call site that made it; rejection lines say `at URL:line (from api)`; jsbench geomean 1.019, none slower than 2%; `window_evidence_lines` passes (rerun in main) |
 | P0.S7b | 5ff5cea6 + main fix | IndexedDB errors name the page call (`... at evidence.html:16 (from indexedDB.open)`). Main fix: `evidence:` lines reach stderr only with DWELLER_CONSOLE, so `dump` stderr is as before (`cachestorage` had failed since P0.S3). Full suite: 451 passed, 1 failed (`window_pointer_lock`, fails at origin/main too: P2.S11) |
+| P0.S8 | 124e9497 | inline script lines count from the document (+9 in the fixture); `window_evidence_lines` passes (rerun in main). Not covered: inline modules, handlers, eval, document.write |
+| P0.S9 | a24cd760 | uncaught throws (script, listener, timer) give `evidence: uncaught ... at URL:line`; `ErrorEvent.filename`/`lineno` and `onerror` get them (colno 0); `window_evidence_lines` passes (rerun in main) |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
