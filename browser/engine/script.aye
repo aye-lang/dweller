@@ -135,7 +135,10 @@ pub fn setRealClock(on: bool) {
 /// to stderr as they happen.
 pub fn setConsoleEcho(on: bool) {
     echo_console = on
-    perf.setEvidence(on)
+    // The `evidence:` lines go to stderr only for `daily.py` (which sets
+    // DWELLER_CONSOLE), never into `dump`'s stderr; the report key keeps
+    // them either way.
+    perf.setEvidence(on && std.os.getenv("DWELLER_CONSOLE") != null)
 }
 
 struct Wrapper {

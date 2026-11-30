@@ -106,6 +106,8 @@ failure.
 | P0.S5 | first full run, logged out; a ranked failure list; one card per failure under the phase that owns it | the run's table is in this file | P0.S2–S4 |
 | P0.S6 | a key in the window ("report this page") that saves the same evidence folder for the page shown, so a complaint is one key press | window test: the folder exists with its files | P0.S3 |
 | P0.S7 | an unhandled rejection's `evidence:` line names where the promise was rejected (script URL:line): the engine keeps no stack for Error objects today, so the line has the message only (found in P0.S3) | window test: a rejection in a page script gives its URL:line | P0.S3 |
+| P0.S7b | IndexedDB requests keep the page call site of `indexedDB.open`, `transaction`, `get`... so a DOMException made later in `I.task` (`browser/engine/idb/*.js`) names it (YouTube's `UnknownError`, found in P0.S7) | window test: a failing IndexedDB open names its call line | P0.S7 |
+| P0.S8 | line numbers of an inline `<script>` count from the start of the document, as browsers do, not from the script's first line (found in P0.S7) | window test: an error in the second inline script reports its document line | – |
 
 Journeys (22; the first count of 18 was wrong):
 - YouTube: home feed shows; type a query with the keyboard and submit;
@@ -159,6 +161,7 @@ presses buttons and opens menus, and each answers.
 | P2.S8 | `document.querySelectorAll is not a function` on YouTube: find which document object lacks it | a JS test of that case | – |
 | P2.S9 | `<dialog>.showModal` and popover, if P2.S1 or P0.S5 shows a menu needs them | WPT subset | P2.S1 |
 | P2.S10 | P2.S1's test passes; the three YouTube input journeys are green | `daily.py run --site youtube` | all above |
+| P2.S11 | `input::window_pointer_lock` fails at origin/main too (found 2026-11-30): `move:70,90,13,-7` under pointer lock gives an extra `pointermove m0,0` before the real `m13,-7` | the test passes | – |
 
 ### P3: it answers in time
 
@@ -241,6 +244,8 @@ what goes wrong is a card the next morning without the owner writing it.
 | P0.S4 | 7984abaa | click/key to frame per step, p95 and loops>100ms in the line and result.json; test.slow: click 304, key 304, loops 2 (rerun in main) |
 | P0.S5 | a681487a | the table and ranked list below; 5 cards; evidence query fix |
 | P0.S6 | 61b5df0e | Cmd+Shift+E saves `<profile>/reports/<UTC day>/<HHMMSS>-<host>/` (report.json, screen.png, console.log, evidence.log, telemetry.jsonl); console and evidence lines now reach the browser process always (IPC `ReportLines`); `window_report_key` passes (rerun in main). Not kept: a cross-site iframe's lines |
+| P0.S7 | 1e48c421 | an Error keeps the page call site that made it; rejection lines say `at URL:line (from api)`; jsbench geomean 1.019, none slower than 2%; `window_evidence_lines` passes (rerun in main) |
+| P0.S7b | 5ff5cea6 + main fix | IndexedDB errors name the page call (`... at evidence.html:16 (from indexedDB.open)`). Main fix: `evidence:` lines reach stderr only with DWELLER_CONSOLE, so `dump` stderr is as before (`cachestorage` had failed since P0.S3). Full suite: 451 passed, 1 failed (`window_pointer_lock`, fails at origin/main too: P2.S11) |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
