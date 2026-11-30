@@ -48,6 +48,14 @@ if [ -f "$wasmtime_pc/wasmtime.pc" ]; then
     PKG_CONFIG_PATH="$PWD/$wasmtime_pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
     export PKG_CONFIG_PATH
 fi
+# Our own libcurl, static, on BoringSSL (third_party/net/build.sh, P1.S4a):
+# its pkg-config file comes first, so `@link("libcurl")` links it.
+if ! net_pc=$(third_party/net/build.sh); then
+    echo "browser/build.sh: third_party/net/build.sh failed (see above); the browser links only our own libcurl" >&2
+    exit 1
+fi
+PKG_CONFIG_PATH="$net_pc${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export PKG_CONFIG_PATH
 mkdir -p "$(dirname "$out")"
 rm -f "$out.fast" "$out.safe"
 "$AYE" build browser -o "$out" --mode "$mode" $coverage

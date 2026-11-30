@@ -165,9 +165,13 @@ fn aye() -> Command {
     let mut c = Command::new(std::env::var_os("AYE").unwrap_or("aye".into()));
     c.current_dir(root());
     // libwasmtime from browser/wasm/fetch_wasmtime.sh, when fetched: its
-    // pkg-config file links it with an rpath (P11.17).
-    if let Some(pc) = wasmtime_pkgconfig() {
-        let mut path = std::ffi::OsString::from(&pc);
+    // pkg-config file links it with an rpath (P11.17). Our own static
+    // libcurl from third_party/net/build.sh, when built (P1.S4a).
+    let net = root().join("target/third_party/lib/pkgconfig");
+    let net = net.join("libcurl.pc").exists().then_some(net);
+    let dirs: Vec<PathBuf> = [net, wasmtime_pkgconfig()].into_iter().flatten().collect();
+    if !dirs.is_empty() {
+        let mut path = std::env::join_paths(dirs).unwrap();
         if let Some(old) = std::env::var_os("PKG_CONFIG_PATH") {
             path.push(":");
             path.push(old);

@@ -542,15 +542,18 @@ fn finishRequest(ld: *mut Loader, l: *mut Load, result: i32) {
     if a.nav && retriesAuth(ld, s, l, job, status) {
         return
     }
-    var location: ?[*]u8 = null
-    curl_easy_getinfo(job.curl, CURLINFO_REDIRECT_URL, &mut location)
-    if location |p| {
+    var moved_to = text.Builder.init(ld.alloc)
+    defer moved_to.deinit()
+    let redirected = redirectTarget(job.curl, &mut moved_to) catch |e| {
+        return failRequest(ld, l, FetchError.OutOfMemory)
+    }
+    if redirected {
         if status == 301 || status == 302 || status == 303 || status == 307 || status == 308 {
             l.hops += 1
             if l.hops > MAX_REDIRECTS {
                 return failRequest(ld, l, FetchError.TooManyRedirects)
             }
-            let moved = p[0..strlen(p)]
+            let moved = moved_to.bytes()
             if !text.startsWith(moved, "http://") && !text.startsWith(moved, "https://") {
                 return failRequest(ld, l, FetchError.Unsupported)
             }
@@ -801,11 +804,14 @@ fn finishLoad(ld: *mut Loader, l: *mut Load, result: i32) {
     }
     var status: i64 = 0
     curl_easy_getinfo(job.curl, CURLINFO_RESPONSE_CODE, &mut status)
-    var location: ?[*]u8 = null
-    curl_easy_getinfo(job.curl, CURLINFO_REDIRECT_URL, &mut location)
-    if location |p| {
+    var moved_to = text.Builder.init(ld.alloc)
+    defer moved_to.deinit()
+    let redirected = redirectTarget(job.curl, &mut moved_to) catch |e| {
+        return
+    }
+    if redirected {
         if status == 301 || status == 302 || status == 303 || status == 307 || status == 308 {
-            let moved = withoutHash(p[0..strlen(p)])
+            let moved = withoutHash(moved_to.bytes())
             if l.hops >= MAX_REDIRECTS || (!text.startsWith(moved, "http://") && !text.startsWith(moved, "https://")) {
                 return
             }
