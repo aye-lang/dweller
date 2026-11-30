@@ -1,0 +1,24 @@
+import std.text
+
+extern fn sysctlbyname(name: [*]u8, out: [*]u8, len: *mut usize, new: ?[*]u8, new_len: usize) i32
+extern fn uname(out: [*]u8) i32
+
+// https://man7.org/linux/man-pages/man2/uname.2.html
+let UTS_MACHINE: usize = 260
+
+fn architecture() []u8 {
+    if @targetOs() is .macos {
+        var machine = @zeroed([256]u8)
+        var len: usize = 255
+
+        if sysctlbyname("hw.machine".ptr, machine[..].ptr, &mut len, null, 0) == 0 && text.startsWith(machine[..], "arm") { return "arm" }
+
+        return "x86"
+    }
+
+    var uts = @zeroed([390]u8)
+
+    if uname(uts[..].ptr) == 0 && (text.startsWith(uts[UTS_MACHINE..], "aarch64") || text.startsWith(uts[UTS_MACHINE..], "arm")) { return "arm" }
+
+    return "x86"
+}

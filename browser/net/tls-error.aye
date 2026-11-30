@@ -1,5 +1,7 @@
 import std.text
 
+let TLS_VERSION_WORDS = [6][]u8{"protocol version", "unsupported protocol", "wrong version number", "PROTOCOL_VERSION", "UNSUPPORTED_PROTOCOL", "WRONG_VERSION_NUMBER"}
+
 fn tlsError(curl: *mut Curl, code: i32, sink: *Sink) FetchError {
     let message = sink.error_text[0..strlen(@ptrCast([*]u8, &sink.error_text))]
 
@@ -7,9 +9,8 @@ fn tlsError(curl: *mut Curl, code: i32, sink: *Sink) FetchError {
         return FetchError.CertWrongHost
     }
 
-    // LibreSSL's and OpenSSL's words, then BoringSSL's reason codes.
-    for old in [6][]u8{"protocol version", "unsupported protocol", "wrong version number", "PROTOCOL_VERSION", "UNSUPPORTED_PROTOCOL", "WRONG_VERSION_NUMBER"} {
-        if text.indexOf(message, old) != null {
+    for word in TLS_VERSION_WORDS {
+        if text.indexOf(message, word) != null {
             return FetchError.TlsVersion
         }
     }

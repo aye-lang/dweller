@@ -1,0 +1,15 @@
+import std.mem.AllocError
+import std.text
+
+// https://wicg.github.io/ua-client-hints/#sec-ch-ua
+pub fn appendSecChUa(out: *mut text.Builder) AllocError!void {
+    for i in 0..BRANDS.len {
+        if i > 0 { try out.append(", ") }
+
+        try out.appendByte('"')
+        try out.append(BRANDS[i].name)
+        try out.append("\";v=\"")
+        try out.append(BRANDS[i].major)
+        try out.appendByte('"')
+    }
+}

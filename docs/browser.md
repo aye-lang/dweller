@@ -210,6 +210,32 @@ its card in `docs/plans/cards/`:
   [--timeout S]` runs one testharness.js page, `dweller js --test262
   FILE` one test262 file; `tools/conformance.py` runs the areas.
 
+## Identity
+
+`net/` is the one place for the browser's identity: the User-Agent
+(the request header, `navigator.userAgent` and `appVersion` in pages
+and workers, `net/append-user-agent.aye`) and the UA client hints (the
+`Sec-CH-UA*` request headers, `net/client-hint-headers.aye`;
+`navigator.userAgentData`, from `net/append-identity-json.aye` through
+navigator-id.js). It is what Chrome shows on a Mac, and Dweller names
+itself last (`Dweller/` and `DWELLER_VERSION` in the User-Agent, a
+`Dweller` brand). `CHROME_MAJOR` follows Chrome stable. The brands
+(`net/brand.aye`) are Chromium's list with its GREASE brand, then
+Dweller; a brand without a full version gives its major and `.0.0.0`.
+`architecture` is the machine the process runs as, which is the build
+target's (an x86_64 build under Rosetta runs as x86_64);
+`platformVersion` is the macOS version with three parts (`15.5.0`), as
+Chrome gives it, and empty off macOS. Only the low-entropy hints are
+sent (`Sec-CH-UA`, `-Mobile`, `-Platform`), to trustworthy URLs only,
+as Sec-Fetch-*; the high-entropy ones a server asks for with Accept-CH
+are not sent yet.
+
+A redirect's target (`net/redirect-target.aye`) is libcurl's
+CURLINFO_REDIRECT_URL but with the Location's user name and password
+kept (libcurl 8.23 drops them, 8.7 did not): Fetch needs them, as a
+CORS redirect to a URL with credentials fails. The Location is resolved
+against the request's URL as libcurl does.
+
 ## Telemetry
 
 The person's window, its Spaces, and any run with `DWELLER_PROFILE`
@@ -255,6 +281,36 @@ failed load's kind and status, a decode's format and error, a slow
 loop's largest phase, a crash's signal and top frame), and ranks them
 by count times sites affected, then lists each site's median first
 paint, load and scroll frame times.
+
+### What page scripts read (`DWELLER_READS`)
+
+For the bot checks (Cloudflare, Kasada) that refuse Dweller: with
+`DWELLER_READS=1`, each property read on a platform object and each
+global name lookup by page script is written to stderr once per
+(object kind, name), with the type of the value and the URL (no query)
+of the script of the first read:
+
+    reads: Navigator.webdriver -> boolean @ https://example.com/x.js
+    reads: global.chrome -> undefined @ https://example.com/x.js
+    reads: Navigator.webdriver ?in -> true @ https://example.com/x.js
+    reads: Navigator.webdriver ?desc -> undefined @ https://example.com/x.js
+
+A worker writes `reads(worker): `; `daily.py` copies the lines to
+`reads.log`. The kind of an object is the interface of the first object
+of its prototype chain that the platform made (the prototypes of the
+global constructors and the global singletons such as `screen`),
+before an object with its own `constructor` (the page's classes, object
+literals and arrays end there). Reads by the engine's built-in JS are
+not written.
+
+The switch costs nothing on the fast paths: it is checked only on an
+inline-cache miss. While it is on, a property cache stays megamorphic
+and a global load finds no cached cell, so every read reaches the slow
+path once. An engine without the platform's set-up writes nothing.
+
+Not covered: `hasOwnProperty`, `Object.getOwnPropertyNames`, keyed reads
+with a number or symbol key, and objects that getters return without
+an interface.
 
 ## Fuzzing
 

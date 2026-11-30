@@ -1,0 +1,26 @@
+import std.mem.AllocError
+import std.text
+
+fn appendPlatformVersion(out: *mut text.Builder) AllocError!void {
+    if !(@targetOs() is .macos) { return }
+
+    var version = @zeroed([64]u8)
+    var len: usize = 63
+
+    if sysctlbyname("kern.osproductversion".ptr, version[..].ptr, &mut len, null, 0) != 0 { return }
+
+    var dots: usize = 0
+
+    for b in version[..] {
+        if b == 0 { break }
+
+        if b == '.' { dots += 1 }
+
+        try out.appendByte(b)
+    }
+
+    while dots < 2 {
+        try out.append(".0")
+        dots += 1
+    }
+}
