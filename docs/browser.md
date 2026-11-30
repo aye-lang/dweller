@@ -608,6 +608,16 @@ are in `browser/COMPILER_GAPS.md`.
     checkboxes and radio buttons are drawn replaced boxes; disabled
     controls are gray (UA sheet). `fieldset`/`legend` are plain blocks
     with a border (the legend does not sit on the border).
+    Vertical centring (`layout/center-control.aye`, after Blink's
+    `-internal-align-content-block: center` in `html.css` and
+    `AlignBlockContent` in `block_layout_algorithm_utils.cc`): a text
+    field, an input button and a `button` laid out as a block container
+    move their content down by half the free height of the content box;
+    a text field also centres a line taller than the box (unsafe), a
+    button only shifts down (safe). A text field with `display: flex` or
+    `grid` is still a block container, as Blink's
+    `LayoutTextControlSingleLine` is a block flow; a flex or grid
+    `button` keeps the flex/grid rules.
   - *Window* (`ui/forms.aye`): click, Tab and Shift+Tab focus; a focus
     ring; typing (SDL text input, so IME and UTF-8), Backspace, Delete,
     arrows, Home/End, Shift to select, Cmd+A/C/X/V (SDL clipboard);
