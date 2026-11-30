@@ -546,7 +546,7 @@ are in `browser/COMPILER_GAPS.md`.
 - **Acceptance:** screenshot golden tests compared by pixel hash; a
   manual checklist run once per milestone for the window.
 - Done: `dweller screenshot FILE|URL -o out.png [--width W] [--height
-  H] [--font fixed|system] [--full] [--wait-class NAME]` and `dweller [open] FILE|URL`.
+  H] [--font fixed|system] [--full] [--wait-class NAME] [--scale S]` and `dweller [open] FILE|URL`.
   Golden PNGs (`browser/tests/paint/`, fixed font, compared byte for
   byte), PNG checks, and headless window tests (SDL's dummy driver,
   `--frames N` with scripted `--events`, `--state`, `--save`; see
@@ -636,6 +636,21 @@ are in `browser/COMPILER_GAPS.md`.
     UA sheet, so `height` and `min-height` include the border and
     padding; a block-level `button` or input button with `width: auto`
     is shrink-to-fit instead of filling its containing block.
+    Borders and their paint (`css/ua.aye`, `css/fix-appearance.aye`,
+    `paint/themed-control.aye`, after `html.css`, `IsControlStyled` in
+    `core/layout/layout_theme.cc`, `ThemePainterDefault` in
+    `core/paint/theme_painter_default.cc` and `PaintTextField` /
+    `PaintButton` in `ui/native_theme/native_theme_base.cc`): text
+    fields have a `2px inset` border and buttons `2px outset
+    ButtonBorder`, which layout uses; `textarea` and `select` keep `1px
+    solid`. The four controls are `appearance: auto`; an author
+    declaration of a background, border, border radius, border image or
+    box shadow makes it `none` (Blink keeps `auto` as the computed value
+    and changes only the used appearance). With `auto` the border box is
+    painted as Chrome's theme instead of the CSS background and border:
+    a fill rounded by 2 px and a 1 px ring in the border color (outer
+    radius 2.5 px, inner 1.5 px), the same for every control; with
+    `none` the CSS border is painted (inset and outset as solid).
   - *Window* (`ui/forms.aye`): click, Tab and Shift+Tab focus; a focus
     ring; typing (SDL text input, so IME and UTF-8), Backspace, Delete,
     arrows, Home/End, Shift to select, Cmd+A/C/X/V (SDL clipboard);

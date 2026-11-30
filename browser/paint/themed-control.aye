@@ -1,0 +1,28 @@
+import css
+import layout
+import std.mem.AllocError
+import svg
+
+fn themedControl(b: *mut Builder, d: *Deco) AllocError!bool {
+    let r = d.r
+    let bw = d.border
+
+    if layout.isKeyword(d.style[css.APPEARANCE], "none") || bw[0] <= 0.0 || bw[1] <= 0.0 || bw[2] <= 0.0 || bw[3] <= 0.0 {
+        return false
+    }
+
+    let fill = colorOf(d.style[css.BACKGROUND_COLOR], d.color)
+    let edge = colorOf(d.style[css.BORDER_TOP_COLOR], d.color)
+    let pic = try svg.newPicture(b.t.alloc)
+
+    try svg.addRoundBox(pic, 0.5, 0.5, r.w - 1.0, r.h - 1.0, corners(2.0), svg.Color { r: fill.r, g: fill.g, b: fill.b, a: fill.a }, false, 0.0, 0.0, 0.0, 0.0, SQUARE.v)
+    try svg.addRoundBox(pic, 0.0, 0.0, r.w, r.h, corners(2.5), svg.Color { r: edge.r, g: edge.g, b: edge.b, a: edge.a }, true, 1.0, 1.0, r.w - 2.0, r.h - 2.0, corners(1.5))
+    b.extend(r.x + r.w, r.y + r.h)
+    try b.add(Item.Svg { r: r, pic: pic })
+
+    return true
+}
+
+fn corners(radius: f64) [8]f64 {
+    return [8]f64{radius, radius, radius, radius, radius, radius, radius, radius}
+}
