@@ -9,7 +9,7 @@
 // the others by tag name (HTML_INTERFACES), SVGElement or MathMLElement
 // by namespace, DocumentFragment for a fragment (a Document node that is
 // not the document). childNodes, children and getElementsBy* are live
-// lists (lists.aye); querySelectorAll gives an array made at the call.
+// lists (lists.aye); querySelectorAll a static NodeList (static-list.aye).
 
 import css
 import dom
@@ -1134,7 +1134,7 @@ fn nodeQuerySelectorAll(it: *mut Interp, a: Args) JsError!Value {
     var found = List(NodeId).init(it.alloc)
     defer found.deinit()
     try selectAll(it, h, sel, 1 << 40, &mut found)
-    return wrapAll(it, found.items())
+    return newStaticList(it, h, found.items())
 }
 
 // Does the class attribute `classes` have the word `name`?

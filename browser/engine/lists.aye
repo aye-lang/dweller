@@ -28,6 +28,7 @@ let LIST_NAME: u8 = 4
 let LIST_OPTIONS: u8 = 5
 let LIST_FORM: u8 = 6
 let LIST_RADIO: u8 = 7
+let LIST_STATIC: u8 = 8
 
 /// A new live list of `kind` under `root`, about `arg`.
 fn newList(it: *mut Interp, kind: u8, root: NodeId, arg: []u8) JsError!Value {
@@ -65,7 +66,7 @@ fn newList(it: *mut Interp, kind: u8, root: NodeId, arg: []u8) JsError!Value {
     let generation = l.generation
     s.active.doc.node(root).js_refs += 1
     var proto = s.collection_proto
-    if kind == LIST_CHILD_NODES || kind == LIST_NAME {
+    if kind == LIST_CHILD_NODES || kind == LIST_NAME || kind == LIST_STATIC {
         proto = s.nodelist_proto
     } else if kind == LIST_OPTIONS {
         proto = s.options_proto
@@ -136,6 +137,9 @@ fn listNodes(s: *mut Script, slot: u32) AllocError![]NodeId {
         }
     }
     s.active = page
+    if l.kind == LIST_STATIC {
+        return l.items.items()
+    }
     if l.fresh && l.version == s.version && l.page_id == 0 {
         return l.items.items()
     }
@@ -251,7 +255,7 @@ fn listGet(s: *mut Script, o: u32, key: u32) JsError!Value {
         return Value.Undefined
     }
     let kind = s.lists.items()[slot].kind
-    if kind == LIST_CHILD_NODES || kind == LIST_NAME || kind == LIST_RADIO || it.hasProperty(it.heap.obj(o).proto, key) || it.heap.findProp(o, key) != null {
+    if kind == LIST_CHILD_NODES || kind == LIST_NAME || kind == LIST_RADIO || kind == LIST_STATIC || it.hasProperty(it.heap.obj(o).proto, key) || it.heap.findProp(o, key) != null {
         return Value.Empty
     }
     if kind == LIST_FORM {
