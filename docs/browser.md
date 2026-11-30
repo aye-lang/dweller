@@ -636,6 +636,15 @@ are in `browser/COMPILER_GAPS.md`.
     UA sheet, so `height` and `min-height` include the border and
     padding; a block-level `button` or input button with `width: auto`
     is shrink-to-fit instead of filling its containing block.
+    Other replaced controls keep their own size at any display (after
+    `html.css` and `SliderIntrinsicInlineSize` / `ThemePartIntrinsicSize`
+    in `core/layout/layout_box.cc`): checkbox and radio 13 x 13 with
+    margins `3px 3px 3px 4px` and `3px 3px 0 5px`, range 129 x 16 with a
+    `2px` margin, color `50px` x `27px` border box with a `1px` border
+    and `1px 2px` padding, progress `10em` x `1em` and meter `5em` x
+    `1em` (160 x 16 and 80 x 16 at 16 px); the baseline of a checkbox or
+    radio button is its bottom border edge (`AdjustCheckboxStyle` and
+    `AdjustRadioStyle` in `core/layout/layout_theme.cc`).
     Borders and their paint (`css/ua.aye`, `css/fix-appearance.aye`,
     `paint/themed-control.aye`, after `html.css`, `IsControlStyled` in
     `core/layout/layout_theme.cc`, `ThemePainterDefault` in
