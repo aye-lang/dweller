@@ -249,6 +249,11 @@ what goes wrong is a card the next morning without the owner writing it.
 | P0.S7b | 5ff5cea6 + main fix | IndexedDB errors name the page call (`... at evidence.html:16 (from indexedDB.open)`). Main fix: `evidence:` lines reach stderr only with DWELLER_CONSOLE, so `dump` stderr is as before (`cachestorage` had failed since P0.S3). Full suite: 451 passed, 1 failed (`window_pointer_lock`, fails at origin/main too: P2.S11) |
 | P0.S8 | 124e9497 | inline script lines count from the document (+9 in the fixture); `window_evidence_lines` passes (rerun in main). Not covered: inline modules, handlers, eval, document.write |
 | P0.S9 | a24cd760 | uncaught throws (script, listener, timer) give `evidence: uncaught ... at URL:line`; `ErrorEvent.filename`/`lineno` and `onerror` get them (colno 0); `window_evidence_lines` passes (rerun in main) |
+| P1.S1a | 5ca51dee | `DWELLER_READS=1`: `reads: Kind.name -> type @ script` per (kind, name) on platform objects, `in`, getOwnPropertyDescriptor, missing globals; `reads.log` per journey |
+| P1.S1a2 | 60dc362f | read hooks only on cache-miss paths; instructions at or below 0 against a base built here the same way (the +3.7% dom was a build difference between worktrees) |
+| P1.S1b | (main) | 1,146 reads of Cloudflare and Kasada against Chrome, ranked in `cards/daily/P1.S1.md` |
+| P1.S2 | fa349aa0 | one identity (`browser/net/identity.aye`): Chrome/158 UA with `Dweller/0.1`, `userAgentData` on the prototypes, `Sec-CH-UA*` on trustworthy URLs, vendor `Google Inc.`, platform `MacIntel`; `window_identity_agrees` failed before, passes after. Live (main): Claude and ChatGPT still stop at "Verifying..." with no page error; Twitch's Kasada error now names `ips.js:3`. Decided: hide `userAgentData` on insecure pages (P1.S4a); keep the `NavigatorUAData` global; Linux `platformVersion` "" dropped (daily runs on macOS); WebSocket client hints and header order wait for P1.S3 |
+| P1.S3 | (main) | system libcurl 8.7.1 + LibreSSL 3.3.6 cannot match Chrome: JA4 `t13d497h2` vs Chrome `t13d1517h2`, H2 SETTINGS, pseudo-header and header order differ. Decided: own libcurl on BoringSSL + nghttp2, static; steps P1.S4a-d in `cards/daily/P1.S3.md` |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
