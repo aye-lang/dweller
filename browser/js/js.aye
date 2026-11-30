@@ -353,6 +353,9 @@ pub fn errorPlace(it: *Interp, v: Value, line: *mut u32, api: *mut []u8) []u8 {
             }
             return nodePlace(it, node, line)
         }
+        .SiteAt { at } => {
+            return sourcePlace(it, at, line)
+        }
         _ => {}
     }
     return ""
@@ -364,7 +367,13 @@ fn nodePlace(it: *Interp, id: u32, line: *mut u32) []u8 {
     if id == 0 || id as usize >= it.ast.spans.len() {
         return ""
     }
-    let at = it.ast.spans.items()[id].start
+    return sourcePlace(it, it.ast.spans.items()[id].start, line)
+}
+
+// The URL of the script holding position `at` of `ast.source` (sets
+// `line`), or "".
+fn sourcePlace(it: *Interp, at: u32, line: *mut u32) []u8 {
+    line.* = 0
     let starts = it.chunk_starts.items()
     var k = starts.len
     while k > 0 && starts[k - 1] > at {

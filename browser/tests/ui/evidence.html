@@ -4,8 +4,8 @@
      and 500 (the query is never logged), a refused WebSocket handshake,
      unhandled rejections (an Error the page made, and one a browser API
      made: each named at the page's line, also when IndexedDB made it in
-     a later task, and in a second inline script: at its document line)
-     and a worker that throws: each gives an "evidence:" line on stderr. -->
+     a later task, and in a second inline script: at its document line),
+     a worker, uncaught exceptions (also to onerror): "evidence:" lines. -->
 <p>evidence</p>
 <script>
 fetch('/fetch-status/403?token=secret').then(r => console.log('fetch ' + r.status));
@@ -28,4 +28,17 @@ indexedDB.open('evidence', 2).onsuccess = e => {
 </script>
 <script>
 Promise.reject(new RangeError('second script'));
+</script>
+<script>
+onerror = (message, source, lineno, colno) => console.log('onerror ' + message + ' ' + source + ':' + lineno + ':' + colno);
+addEventListener('error', e => console.log('errorevent ' + e.filename + ':' + e.lineno + ':' + e.colno));
+</script>
+<script src="evidence-throw.js?k=secret"></script>
+<button id="b">b</button>
+<script>
+document.getElementById('b').addEventListener('click', () => {
+  const o = undefined;
+  console.log(o.missing);
+});
+setTimeout(() => document.getElementById('b').click(), 0);
 </script>

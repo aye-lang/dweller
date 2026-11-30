@@ -9,8 +9,11 @@ use super::*;
 /// of page script that made its Error, with the API the page called
 /// when the error was made in the engine's built-in JS; P0.S7b: also
 /// when IndexedDB made it in a later task; P0.S8: lines counted from
-/// the start of the document, also in a second inline script) and an error
-/// thrown in a worker (with the place it was thrown).
+/// the start of the document, also in a second inline script), an error
+/// thrown in a worker (with the place it was thrown) and uncaught
+/// exceptions (P0.S9: an external script's top-level throw and a click
+/// listener's TypeError, each at its line, which `window.onerror` and the
+/// ErrorEvent also see).
 #[test]
 fn window_evidence_lines() {
     if !has_sdl() {
@@ -45,9 +48,24 @@ fn window_evidence_lines() {
         format!("evidence: rejection VersionError: The database could not be opened: VersionError. at {base}/ui/evidence.html:25 (from indexedDB.open)"),
         format!("evidence: rejection RangeError: second script at {base}/ui/evidence.html:30"),
         format!("evidence: worker error Error: worker boom at {base}/ui/evidence-worker.js:2"),
+        format!("evidence: uncaught Error: top at {base}/ui/evidence-throw.js:3"),
     ] {
         assert!(lines.contains(&want.as_str()), "no {want:?} in\n{err}");
     }
+    // A property read of undefined in a click listener: at the line of
+    // the listener's statement, in the document.
+    let at = format!(" at {base}/ui/evidence.html:41");
+    assert!(lines.iter().any(|l| l.starts_with("evidence: uncaught TypeError: ") && l.ends_with(&at)), "no uncaught TypeError{at} in\n{err}");
+    // window.onerror and the ErrorEvent get the same place (the URL with
+    // its query, as browsers give it; no column).
+    for want in [
+        format!("[log] onerror Uncaught Error: top {base}/ui/evidence-throw.js?k=secret:3:0"),
+        format!("[log] errorevent {base}/ui/evidence-throw.js?k=secret:3:0"),
+        format!("[log] errorevent {base}/ui/evidence.html:41:0"),
+    ] {
+        assert!(err.lines().any(|l| l == want), "no {want:?} in\n{err}");
+    }
+    assert!(err.lines().any(|l| l.starts_with("[log] onerror Uncaught TypeError: ") && l.ends_with(&format!(" {base}/ui/evidence.html:41:0"))), "onerror missed the listener's place in\n{err}");
     assert!(!err.lines().any(|l| l.starts_with("evidence:") && l.contains("secret")), "a query was logged:\n{err}");
 }
 

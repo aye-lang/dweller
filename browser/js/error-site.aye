@@ -2,7 +2,8 @@
 // `evidence:` lines (the engine keeps no stack): the innermost call node
 // of page script among the native call running (Interp.call_site) and
 // the calls that made each frame (Frame.site), past the engine's built-in
-// JS (sources parsed without a URL). Found when an Error is made, never
+// JS (sources parsed without a URL). Found when an Error is made, or for
+// one an operator of page script made, when it leaves its frame; never
 // per statement.
 
 // The URL atom of the source holding position `at` of `ast.source`; 0
@@ -72,6 +73,23 @@ fn noteErrorSite(it: *mut Interp, o: u32, any_op: bool) {
     if node != 0 {
         it.heap.obj(o).data = ObjData.Site { node: node, api: api }
     }
+}
+
+// Records on the pending exception, when it is an Error that names no
+// place (an operator made it in a frame of page script, noteErrorSite),
+// where the frame was: the source position of offset `pc` of its `code`,
+// when that is page script. Only when the exception leaves its first
+// frame: then it names one.
+fn noteFaultSite(it: *mut Interp, code: *BytecodeArray, pc: u32) {
+    let o = objectOf(it.exception)
+    if o == NONE || it.heap.obj(o).class != Class.Error || !(it.heap.obj(o).data is .None) {
+        return
+    }
+    let at = bcPositionAt(code, pc)
+    if at < 0 || chunkUrlAt(it, at as u32) == 0 {
+        return
+    }
+    it.heap.obj(o).data = ObjData.SiteAt { at: at as u32 }
 }
 
 // The innermost call node of page script among the native call running

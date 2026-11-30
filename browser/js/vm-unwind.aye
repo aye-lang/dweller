@@ -2,6 +2,7 @@
 
 fn vmUnwind(it: *mut Interp, st: *mut VmState, e: JsError, f: *mut VmFault, depth: usize) JsError!Value {
     if vmCatchable(it, e) {
+        noteFaultSite(it, f.code, (f.pc - 1) as u32)
         while true {
             if bcHandlerFor(f.code.handlers, (f.pc - 1) as u32) |i| {
                 vmEnterHandler(it, f, f.code.handlers[i])
