@@ -94,7 +94,6 @@ pub fn parseWith(alloc: Allocator, src: []u8, shadow_roots: bool) AllocError!Doc
     defer tb.deinit()
     var tokens = Tokenizer.init(alloc, input)
     defer tokens.deinit()
-    // The document line at `counted` of `input`, for the lines of scripts.
     var line: u32 = 1
     var counted: usize = 0
     while true {
@@ -111,7 +110,6 @@ pub fn parseWith(alloc: Allocator, src: []u8, shadow_roots: bool) AllocError!Doc
             _ => false
         }
         try tb.process(t)
-        // A script's text starts right after its start tag.
         if script && tb.currentIs("script") {
             while counted < tokens.pos {
                 if input[counted] == '\n' {
