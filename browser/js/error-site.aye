@@ -1,0 +1,85 @@
+// Where the page was when an Error object was made, for the host's
+// `evidence:` lines (the engine keeps no stack): the innermost call node
+// of page script among the native call running (Interp.call_site) and
+// the calls that made each frame (Frame.site), past the engine's built-in
+// JS (sources parsed without a URL). Found when an Error is made, never
+// per statement.
+
+// The URL atom of the source holding position `at` of `ast.source`; 0
+// for the engine's built-in JS.
+fn chunkUrlAt(it: *Interp, at: u32) u32 {
+    let starts = it.chunk_starts.items()
+    var lo: usize = 0
+    var hi = starts.len
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if starts[mid] <= at {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    if lo == 0 {
+        return 0
+    }
+    return it.chunk_urls.items()[lo - 1]
+}
+
+fn isPageNode(it: *Interp, node: u32) bool {
+    if node == 0 || node as usize >= it.ast.spans.len() {
+        return false
+    }
+    return chunkUrlAt(it, it.ast.spans.items()[node].start) != 0
+}
+
+// Records on Error object `o` (ObjData.Site) the call of page script that
+// made it. `any_op`: it may come from an operator of the innermost frame
+// (makeError), not from a call; when that frame is the page's, its place
+// is then known only from the call it is running.
+fn noteErrorSite(it: *mut Interp, o: u32, any_op: bool) {
+    if !(it.heap.obj(o).data is .None) {
+        return
+    }
+    let frames = it.frames.items()
+    var k = frames.len
+    var cand = it.call_site
+    if any_op && k > 0 {
+        let fo = frames[k - 1].func
+        var page = true
+        var inside = isPageNode(it, cand)
+        if fo != NONE {
+            match it.heap.obj(fo).data {
+                .Closure { func, .. } => {
+                    let fi = it.ast.func(func)
+                    page = chunkUrlAt(it, fi.start) != 0
+                    if inside {
+                        let at = it.ast.spans.items()[cand].start
+                        inside = fi.start <= at && at < fi.end
+                    }
+                }
+                _ => {}
+            }
+        }
+        if page {
+            if inside {
+                it.heap.obj(o).data = ObjData.Site { node: cand, api: false }
+            }
+            return
+        }
+    }
+    var api = false
+    while true {
+        if isPageNode(it, cand) {
+            it.heap.obj(o).data = ObjData.Site { node: cand, api: api }
+            return
+        }
+        if k == 0 {
+            return
+        }
+        if cand != 0 {
+            api = true
+        }
+        k -= 1
+        cand = frames[k].site
+    }
+}

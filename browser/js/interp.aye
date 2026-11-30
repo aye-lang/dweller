@@ -63,6 +63,9 @@ pub struct Frame {
     this_obj: u32
     // The `new.target` of the call (NONE for a plain call).
     new_target: u32
+    // The call node that made the frame (Interp.call_site when it was
+    // not a call of the dispatch loop), for error-site.aye.
+    site: u32
 }
 
 /// What the host (the DOM) learns from the engine, and what it adds:
@@ -291,6 +294,9 @@ pub struct Interp {
     // that ran last, and for each parsed source its start in
     // `ast.source` and its URL (`source_url` when it was parsed).
     last_stmt: u32 = 0
+    // The call node of the native or recursive call running (0 for none),
+    // for error-site.aye.
+    call_site: u32 = 0
     source_url: u32 = 0
     chunk_starts: List(u32)
     chunk_urls: List(u32)
@@ -741,6 +747,7 @@ pub struct Interp {
     /// A new error object with prototype `proto` and message `m`.
     pub fn makeError(self: *mut Self, proto: u32, m: []u8) JsError!Value {
         let o = try self.newObjectOf(Class.Error, proto, ObjData.None)
+        noteErrorSite(self, o, true)
         try self.push(objVal(o))
         if traceRequested() {
             var b = text.Builder.init(self.alloc)

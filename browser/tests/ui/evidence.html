@@ -2,8 +2,9 @@
 <title>evidence</title>
 <!-- tests/browser/window_evidence.rs: a fetch and an XHR answered 403
      and 500 (the query is never logged), a refused WebSocket handshake,
-     an unhandled rejection and a worker that throws: each gives an
-     "evidence:" line on stderr. -->
+     unhandled rejections (an Error the page made, and one a browser API
+     made: each named at the page's line) and a worker that throws: each
+     gives an "evidence:" line on stderr. -->
 <p>evidence</p>
 <script>
 fetch('/fetch-status/403?token=secret').then(r => console.log('fetch ' + r.status));
@@ -14,6 +15,8 @@ x.send();
 const ws = new WebSocket('ws://' + location.host + '/ws/refuse');
 ws.onclose = () => console.log('ws closed');
 Promise.reject(new TypeError('s is not a function'));
+Promise.reject(new TypeError('boom2'));
+crypto.subtle.digest('MD5', new Uint8Array(1));
 const w = new Worker('evidence-worker.js?k=secret');
 w.onerror = () => console.log('worker failed');
 </script>

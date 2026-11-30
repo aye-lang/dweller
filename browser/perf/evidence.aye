@@ -94,9 +94,11 @@ pub fn noteHttpError(api: []u8, status: u64, href: []u8) {
 }
 
 /// An error a script did not handle: `what` ("rejection", "worker
-/// error"), the first line of `message`, and where it was thrown when
-/// known: "evidence: rejection TypeError: x at https://host/a.js:12".
-pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32) {
+/// error"), the first line of `message`, where it was thrown or made when
+/// known, and the browser API the page called when the error was made in
+/// it (`api`, "" for none): "evidence: rejection TypeError: x at
+/// https://host/a.js:12 (from crypto.subtle.digest)".
+pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32, api: []u8) {
     var l = evidenceLine()
     l.add(what)
     l.addByte(' ')
@@ -117,6 +119,15 @@ pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32) {
             l.addByte(':')
             l.addUint(line as u64)
         }
+    }
+    if api.len > 0 {
+        var stop_api: usize = 0
+        while stop_api < api.len && stop_api < 80 && api[stop_api] != '\n' && api[stop_api] != '\r' {
+            stop_api += 1
+        }
+        l.add(" (from ")
+        l.add(api[..stop_api])
+        l.addByte(')')
     }
     l.write()
 }

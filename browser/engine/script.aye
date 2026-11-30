@@ -1408,7 +1408,7 @@ fn reportException(s: *mut Script) AllocError!void {
         var line: u32 = 0
         let script = js.lastStatementPlace(&s.it, &mut line)
         // After "Uncaught ".
-        perf.noteScriptError("worker error", b.bytes()[9..], script, line)
+        perf.noteScriptError("worker error", b.bytes()[9..], script, line, "")
     }
     let thrown = s.it.exception
     s.it.exception = Value.Undefined
@@ -1563,8 +1563,16 @@ fn reportRejections(s: *mut Script) AllocError!void {
         if perf.telemetryOn() {
             noteUncaught(s, b.bytes(), "Uncaught (in promise) ")
         }
+        // Where the page made the reason, when it is an Error that knows.
+        var made: u32 = 0
+        var api: []u8 = ""
+        var at = js.errorPlace(&s.it, s.it.exception, &mut made, &mut api)
+        if at.len == 0 {
+            at = script
+            made = line
+        }
         // After "Uncaught (in promise) ".
-        perf.noteScriptError("rejection", b.bytes()[22..], script, line)
+        perf.noteScriptError("rejection", b.bytes()[22..], at, made, api)
         s.it.exception = Value.Undefined
         try addConsole(s, "[error] ", b.bytes())
     }

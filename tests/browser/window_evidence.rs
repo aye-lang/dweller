@@ -5,8 +5,10 @@ use super::*;
 /// console echo (`DWELLER_CONSOLE`), for `daily.py`'s evidence.log
 /// (`browser/tests/ui/evidence.html`): a fetch answered 403 and an XHR
 /// answered 500 (origin and path pattern, never the query), a refused
-/// WebSocket handshake, an unhandled rejection and an error thrown in a
-/// worker (with the place it was thrown).
+/// WebSocket handshake, unhandled rejections (P0.S7: each at the line
+/// of page script that made its Error, with the API the page called
+/// when the error was made in the engine's built-in JS) and an error
+/// thrown in a worker (with the place it was thrown).
 #[test]
 fn window_evidence_lines() {
     if !has_sdl() {
@@ -33,10 +35,11 @@ fn window_evidence_lines() {
         format!("evidence: http 403 fetch {base} /fetch-status/*"),
         format!("evidence: http 500 xhr {base} /fetch-status/*"),
         format!("evidence: http refused ws {} /ws/refuse", base.replace("http:", "ws:")),
-        // The place of a rejection is known only when the last statement
-        // before the checkpoint's end was the page's (here it was the
-        // prelude's), so none is given.
-        "evidence: rejection TypeError: s is not a function".to_string(),
+        // Lines of an inline script count from its own start (the line of
+        // `<script>` is its line 1), not from the document's.
+        format!("evidence: rejection TypeError: s is not a function at {base}/ui/evidence.html:9"),
+        format!("evidence: rejection TypeError: boom2 at {base}/ui/evidence.html:10"),
+        format!("evidence: rejection NotSupportedError: Algorithm: Unrecognized name at {base}/ui/evidence.html:11 (from crypto.subtle.digest)"),
         format!("evidence: worker error Error: worker boom at {base}/ui/evidence-worker.js:2"),
     ] {
         assert!(lines.contains(&want.as_str()), "no {want:?} in\n{err}");

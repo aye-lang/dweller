@@ -219,7 +219,7 @@ pub fn vmCall(it: *mut Interp, st: *mut VmState, vf: VmFunc, func: u32, fobj: u3
 
 fn vmEnter(it: *mut Interp, st: *mut VmState, code: *mut BytecodeArray, this_reg: i32, func: u32, fobj: u32, penv: u32, thisv: Value, argBase: usize, argc: usize, newTarget: u32) JsError!Value {
     let mark = it.stack.len()
-    let fp = try vmPushFrame(it, st, code, this_reg, func, fobj, penv, thisv, argBase, argc, newTarget)
+    let fp = try vmPushFrame(it, st, code, this_reg, func, fobj, penv, thisv, argBase, argc, newTarget, it.call_site)
     defer {
         vmPopFrame(it)
         it.truncate(mark)
@@ -230,8 +230,8 @@ fn vmEnter(it: *mut Interp, st: *mut VmState, code: *mut BytecodeArray, this_reg
 }
 
 // Pushes the frame of `code` above the arguments at
-// stack[argBase..argBase + argc]; gives its fp.
-fn vmPushFrame(it: *mut Interp, st: *mut VmState, code: *mut BytecodeArray, this_reg: i32, func: u32, fobj: u32, penv: u32, thisv: Value, argBase: usize, argc: usize, newTarget: u32) JsError!usize {
+// stack[argBase..argBase + argc], made by call node `site`; gives its fp.
+fn vmPushFrame(it: *mut Interp, st: *mut VmState, code: *mut BytecodeArray, this_reg: i32, func: u32, fobj: u32, penv: u32, thisv: Value, argBase: usize, argc: usize, newTarget: u32, site: u32) JsError!usize {
     st.ncalls += 1
     let mark = it.stack.count
     let np = code.nparams as usize
@@ -261,7 +261,7 @@ fn vmPushFrame(it: *mut Interp, st: *mut VmState, code: *mut BytecodeArray, this
         }
         it.stack.buf[..it.stack.count][fp + this_reg as usize] = t
     }
-    try it.frames.append(Frame { func: fobj, env: it.env, this_obj: it.derived_this, new_target: newTarget })
+    try it.frames.append(Frame { func: fobj, env: it.env, this_obj: it.derived_this, new_target: newTarget, site: site })
     it.derived_this = NONE
     it.env = penv
     return fp
@@ -374,6 +374,11 @@ fn vmMemberName(it: *mut Interp, id: u32) u32 {
 // loop: the tree walker's `Call` or `New` after their operands are
 // evaluated.
 fn vmCallOp(it: *mut Interp, op: u8, top: usize, argc: usize, id: u32) JsError!Value {
+    let outer = it.call_site
+    it.call_site = id
+    defer {
+        it.call_site = outer
+    }
     let f = it.slot(top)
     if !it.isCallable(f) {
         it.truncate(top)
@@ -1502,7 +1507,7 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                     shift = vmCallsClosure(it, regs[r], regs[r + 1])
                     if !shift {
                         regs[fp] = acc
-                        acc = try vmCallNativeAt(it, nid, r, argc, regs[r + 1])
+                        acc = try vmCallNativeAt(it, nid, id, r, argc, regs[r + 1])
                         regs = it.stack.buf[..it.stack.count]
                         continue
                     }
@@ -1514,7 +1519,7 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                     n = try vmShiftCall(it, top, argc)
                 }
                 if try vmInlineCallee(it, st, 77, top) |e| {
-                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, n, NONE)
+                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, n, NONE, id)
                     try st.saved.append(VmSaved { code: code, pc: pc, fp: fp, top: top, construct: false, argBase: argBase, argc: nargs })
                     code = e.code
                     bytes = code.code
@@ -1539,14 +1544,14 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
 
                 if vmNativeCallee(it, regs[r], 78, id) |nid| {
                     regs[fp] = acc
-                    acc = try vmCallNativeAt(it, nid, r, argc, Value.Undefined)
+                    acc = try vmCallNativeAt(it, nid, id, r, argc, Value.Undefined)
                     regs = it.stack.buf[..it.stack.count]
                     continue
                 }
 
                 let top = try vmPushCall(it, bytes, pc - 3 * w as usize, w, fp, 78)
                 if try vmInlineCallee(it, st, 78, top) |e| {
-                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, argc, NONE)
+                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, argc, NONE, id)
                     try st.saved.append(VmSaved { code: code, pc: pc, fp: fp, top: top, construct: false, argBase: argBase, argc: nargs })
                     code = e.code
                     bytes = code.code
@@ -1568,7 +1573,7 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                 let id = vmIdx(bytes, pc + 2 * w as usize, w) as u32
                 pc += 3 * w as usize
                 if try vmInlineCallee(it, st, 79, top) |e| {
-                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, argc, e.fobj)
+                    let nfp = try vmPushFrame(it, st, e.code, e.this_reg, e.func, e.fobj, e.env, e.thisv, top + 2, argc, e.fobj, id)
                     try st.saved.append(VmSaved { code: code, pc: pc, fp: fp, top: top, construct: true, argBase: argBase, argc: nargs })
                     code = e.code
                     bytes = code.code
