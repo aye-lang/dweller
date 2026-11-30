@@ -230,6 +230,25 @@ sent (`Sec-CH-UA`, `-Mobile`, `-Platform`), to trustworthy URLs only,
 as Sec-Fetch-*; the high-entropy ones a server asks for with Accept-CH
 are not sent yet.
 
+On the wire a request is Chrome's (P1.S4c). Dweller gives libcurl every
+header in Chrome's order (`requestHeaders`, `net/http.aye`): the kept
+Basic Authorization, the `Sec-CH-UA*` hints, Origin, the request's own
+headers and its Content-Type, `Upgrade-Insecure-Requests: 1` (documents),
+User-Agent, Accept, `Sec-Fetch-Site`, `-Mode`, `-User`, `-Dest`,
+Referer, Accept-Encoding (`gzip, deflate, br, zstd`, which libcurl
+decodes), Accept-Language (as `navigator.languages`), Cookie, Priority.
+Priority (`net/priority-of.aye`) and the HTTP/2 stream weight
+(`net/stream-weight.aye`) follow Blink's load priority of the request's
+kind: a document `u=0, i` (weight 256), a sheet or a font `u=0` (256),
+a script or a worker `u=1` (220), a fetch `u=1, i` (220), an image,
+audio or video `i` (147); libcurl sends Priority on HTTP/2 only, as
+Chrome. Accept names only the image formats Dweller decodes: WebP and
+SVG of Chrome's list, not AVIF, APNG or JPEG XL. The HTTP/2 frames
+(SETTINGS, the windows, pseudo-header order, HEADERS priority) come
+from our patches of libcurl and nghttp2 (`third_party/net/README.md`).
+A WebSocket handshake (HTTP/1.1) has Chrome's order too
+(`net/handshake-lines.aye`, `net/socket-request.aye`).
+
 A redirect's target (`net/redirect-target.aye`) is libcurl's
 CURLINFO_REDIRECT_URL but with the Location's user name and password
 kept (libcurl 8.23 drops them, 8.7 did not): Fetch needs them, as a

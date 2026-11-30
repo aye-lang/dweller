@@ -27,7 +27,7 @@ BoringSSL is not the newest: from 0.20261020.0 it declares
 `ASN1_STRING_get_length`, which curl 8.23.0 defines for itself, and curl
 does not build. Move to a newer BoringSSL with the next curl release.
 
-One patch of our own (P1.S4b), `patches/curl-chrome-hello.patch`, applied
+A patch of our own (P1.S4b), `patches/curl-chrome-hello.patch`, applied
 by `build.sh`: on BoringSSL, libcurl's `lib/vtls/openssl.c` sets on each
 SSL what Chrome sets there and libcurl has no option for, ALPS for h2
 (empty settings, the new codepoint 17613) when h2 is in the ALPN list,
@@ -36,6 +36,31 @@ signature algorithms, GREASE, permuted extensions, OCSP, SCT, session
 tickets, brotli certificate compression, trust_anchors) is set by
 `browser/net/client-hello.aye` through libcurl's options and its
 SSL_CTX callback. A patch change rebuilds, as a `build.sh` change does.
+`build.sh` applies `patches/curl-*.patch` to curl and
+`patches/nghttp2-*.patch` to nghttp2.
+
+Three more (P1.S4c) give HTTP/2 Chrome's shape, the akamai fingerprint
+`1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p`:
+
+- `curl-chrome-h2-settings.patch` (`lib/http2.c`): SETTINGS
+  HEADER_TABLE_SIZE 65536, ENABLE_PUSH 0, INITIAL_WINDOW_SIZE 6291456,
+  MAX_HEADER_LIST_SIZE 262144, in that order; a stream window of 6 MB
+  from the start (no stream WINDOW_UPDATE to grow it), a connection
+  window of 15 MB (WINDOW_UPDATE 15663105); HEADERS priority with the
+  weight of CURLOPT_STREAM_WEIGHT, exclusive on the newest open stream
+  of the same or a higher weight, else on stream 0, as Chrome.
+- `curl-chrome-h2-headers.patch` (`lib/http.c`): pseudo-headers in the
+  order :method, :authority, :scheme, :path; a `Priority` header of
+  CURLOPT_HTTPHEADER only on HTTP/2 and later, as Chrome.
+- `nghttp2-request-priority.patch` (`lib/nghttp2_submit.c`): nghttp2
+  1.71 ignores the priority of `nghttp2_submit_request` (RFC 9113
+  deprecates it); the patch puts it back in the HEADERS frame (the
+  PRIORITY flag) when it is not the default.
+
+Dweller gives every request header, User-Agent and Accept-Encoding
+included, through CURLOPT_HTTPHEADER in Chrome's order; libcurl then
+adds none of its own, and still decodes the four encodings because
+CURLOPT_ACCEPT_ENCODING is set (to "").
 
 curl is built with its defaults but for: no curl tool, no
 libpsl, libidn2, libssh2 or LDAP, the CA bundle `/etc/ssl/cert.pem`

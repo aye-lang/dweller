@@ -10,7 +10,8 @@
 # boringssl.googlesource.com and nghttp2's GitHub releases, checked by
 # SHA-256 (BoringSSL by its git commit). brotli and zstd are the static
 # libraries of the system's packages (Homebrew on macOS), found with
-# pkg-config. curl gets our patches of third_party/net/patches (P1.S4b).
+# pkg-config. curl and nghttp2 get our patches of third_party/net/patches
+# (curl-*.patch, nghttp2-*.patch; P1.S4b, P1.S4c).
 # A second run of the same script does nothing.
 #
 #     third_party/net/build.sh        prints the pkgconfig directory
@@ -98,10 +99,13 @@ fetch "https://github.com/nghttp2/nghttp2/releases/download/v$nghttp2_version/ng
 rm -rf "$top/src" "$top/build" "$lib" "$top/include" "$top/built"
 mkdir -p "$top/src" "$top/build" "$lib/pkgconfig" "$top/include"
 tar -xzf "$top/dl/curl-$curl_version.tar.gz" -C "$top/src"
-for p in third_party/net/patches/*.patch; do
+for p in third_party/net/patches/curl-*.patch; do
     patch -s -p1 -d "$top/src/curl-$curl_version" < "$p" >&2
 done
 tar -xJf "$top/dl/nghttp2-$nghttp2_version.tar.xz" -C "$top/src"
+for p in third_party/net/patches/nghttp2-*.patch; do
+    patch -s -p1 -d "$top/src/nghttp2-$nghttp2_version" < "$p" >&2
+done
 git init -q "$top/src/boringssl"
 git -C "$top/src/boringssl" fetch -q --depth 1 https://boringssl.googlesource.com/boringssl "$boringssl_commit"
 git -C "$top/src/boringssl" checkout -q FETCH_HEAD

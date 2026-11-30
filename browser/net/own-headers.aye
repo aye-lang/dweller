@@ -1,0 +1,28 @@
+import std.text
+
+fn ownHeaders(list: ?*mut CurlList, h: *mut text.Builder, req: Request, post: ?*Body) FetchError!?*mut CurlList {
+    let body_dropped_by_redirect = post == null && req.body != null
+
+    var more = list
+    var lines = text.split(req.headers, "\n")
+
+    while lines.next() |line| {
+        if line.len == 0 || (body_dropped_by_redirect && isBodyHeader(headerName(line))) { continue }
+
+        try h.append(line)
+        more = try addHeader(more, h)
+    }
+
+    let b = post orelse return more
+
+    if hasHeader(req.headers, "content-type") { return more }
+
+    try h.append("Content-Type:")
+
+    if b.content_type.len > 0 {
+        try h.appendByte(' ')
+        try h.append(b.content_type)
+    }
+
+    return addHeader(more, h)
+}

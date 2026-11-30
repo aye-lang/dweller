@@ -88,7 +88,7 @@ fn net_http() {
     };
     let base = &srv.base;
     // A URL the user typed: no Referer, no cookies yet.
-    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
+    let headers = "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7\nAccept-Language: en-US,en;q=0.9\nReferer: \nCookie: \n";
     expect(
         &["dump", "--text", &format!("{base}/headers")],
         0,
@@ -1938,4 +1938,83 @@ fn sha256_12(s: &str) -> String {
     child.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
     let out = child.wait_with_output().unwrap();
     text(&out.stdout)[..12].to_string()
+}
+
+/// Dweller's HTTP/2 connection and request headers as Chrome 158's
+/// (P1.S4c, docs/plans/cards/daily/P1.S3.md). `browser/tests/h2_server.py`
+/// serves h2 on TLS with the test CA, decodes each HEADERS (HPACK) and
+/// prints the SETTINGS, WINDOW_UPDATE, PRIORITY and HEADERS frames it gets
+/// for a page with one stylesheet and one script: the akamai fingerprint
+/// `1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p`, HEADERS priority
+/// weight 256 exclusive on stream 0, Chrome's header order and the
+/// accept, accept-encoding and priority values.
+#[test]
+fn net_h2_frames() {
+    use std::io::BufRead;
+    let tls = root().join("browser/tests/tls");
+    let Ok(mut child) = Command::new("python3")
+        .arg("-I")
+        .arg(root().join("browser/tests/h2_server.py"))
+        .arg(&tls)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    let port = lines.next().unwrap().unwrap();
+    let mut srv = Server { child, base: String::new() };
+    let page = format!("https://127.0.0.1:{port}/");
+    let out = dweller_command()
+        .current_dir(root())
+        .env("DWELLER_TEST", "1")
+        .env("DWELLER_TEST_CA", tls.join("ca.pem"))
+        .args(["dump", "--text", "--js", &page])
+        .output()
+        .unwrap();
+    assert_eq!(text(&out.stdout), "h2 page\n", "{}", text(&out.stderr));
+    let _ = srv.child.kill();
+    let frames: Vec<Vec<String>> = lines.map_while(Result::ok).map(|l| l.split('\t').map(String::from).collect()).collect();
+    let seen = frames.iter().map(|f| f.join(" ")).collect::<Vec<_>>().join("\n");
+    let first = |kind: &str| frames.iter().position(|f| f[0] == kind).unwrap_or_else(|| panic!("no {kind} in\n{seen}"));
+    assert_eq!(frames[first("settings")][1], "1:65536;2:0;4:6291456;6:262144", "{seen}");
+    assert_eq!(frames[first("window")][1..], ["0", "15663105"], "{seen}");
+    assert!(first("settings") < first("window") && first("window") < first("headers"), "frame order\n{seen}");
+    assert!(!frames.iter().any(|f| f[0] == "priority"), "PRIORITY frames\n{seen}");
+    let request = |path: &str| {
+        frames
+            .iter()
+            .find(|f| f[0] == "headers" && f[3..].iter().any(|h| *h == format!(":path={path}")))
+            .unwrap_or_else(|| panic!("no request of {path} in\n{seen}"))
+    };
+    let names = |f: &Vec<String>| f[3..].iter().map(|h| h.split('=').next().unwrap().to_string()).collect::<Vec<_>>();
+    let value = |f: &Vec<String>, name: &str| {
+        f[3..].iter().find_map(|h| h.strip_prefix(&format!("{name}="))).unwrap_or_else(|| panic!("no {name} in {f:?}")).to_string()
+    };
+    let nav = request("/");
+    assert_eq!(nav, &frames[first("headers")], "the navigation first");
+    assert_eq!(nav[2], "256,0,1", "HEADERS priority weight,depends on,exclusive");
+    assert_eq!(names(nav)[..4], [":method", ":authority", ":scheme", ":path"]);
+    let hints = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"];
+    let mut nav_order = [&hints[..], &["upgrade-insecure-requests", "user-agent", "accept"]].concat();
+    nav_order.extend(["sec-fetch-site", "sec-fetch-mode", "sec-fetch-user", "sec-fetch-dest", "accept-encoding", "accept-language", "priority"]);
+    assert_eq!(names(nav)[4..], nav_order, "{nav:?}");
+    assert_eq!(value(nav, "upgrade-insecure-requests"), "1");
+    assert_eq!(
+        value(nav, "accept"),
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+    );
+    assert_eq!(value(nav, "accept-encoding"), "gzip, deflate, br, zstd");
+    assert_eq!(value(nav, "accept-language"), "en-US,en;q=0.9");
+    assert_eq!(value(nav, "priority"), "u=0, i");
+    let mut sub_order = [&hints[..], &["user-agent", "accept"]].concat();
+    sub_order.extend(["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "referer", "accept-encoding", "accept-language", "priority"]);
+    for (path, priority) in [("/h2.css", "u=0"), ("/h2.js", "u=1")] {
+        let sub = request(path);
+        assert_eq!(names(sub)[4..], sub_order, "{sub:?}");
+        assert_eq!(value(sub, "priority"), priority, "{path}");
+        assert_eq!(value(sub, "accept-encoding"), "gzip, deflate, br, zstd", "{path}");
+    }
 }
