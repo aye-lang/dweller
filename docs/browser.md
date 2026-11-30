@@ -1156,6 +1156,18 @@ on (`--no-js` turns it off), `dump` with `--js`.
     under spanning items; flex items that clip their overflow have no
     automatic minimum. `text-transform` (inherited) changes the case
     of inline text before it is measured (`layout/inline.aye`).
+    A single-line flex container with an auto height takes its line's
+    cross size (row) or its main size (column) from its content height
+    clamped by `min-height`/`max-height`, then aligns, so
+    `align-items: center` and `justify-content: center` use the height
+    that `min-height` adds (`layout/clamp-inner-height.aye`, after
+    Blink's `flex_layout_algorithm.cc`: `MainAxisContentExtent`, and
+    `GiveItemsFinalPositionAndSize` where a single line's cross size is
+    the container's; CSS Flexbox §9.4 step 15). A column item flexed in
+    such a container keeps its percentage children indefinite unless its
+    flex basis is definite (`layout/definite-main.aye`, Blink's
+    `is_initial_block_size_indefinite`; Flexbox §9.8). A `fieldset`
+    flex container is not clamped (its anonymous content box is).
   - *SVG* (`svg/`): inline `<svg>` and SVG images (`<img>`, CSS
     images, `data:` URLs) become pictures: `path` (all commands, arcs as
     cubics), `rect` (rounded), `circle`, `ellipse`, `line`, `polyline`,

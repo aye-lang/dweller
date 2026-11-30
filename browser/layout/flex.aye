@@ -75,7 +75,7 @@ fn flexIntrinsic(t: *mut Tree, i: usize) AllocError!MinMax {
 
 /// Lays out the items of flex container `i` in its content box (`cw`
 /// wide, `ch` high or -1); returns the content height.
-fn layoutFlex(t: *mut Tree, i: usize, cw: f64, ch: f64) AllocError!f64 {
+fn layoutFlex(t: *mut Tree, i: usize, cw: f64, ch: f64, cb_h: f64) AllocError!f64 {
     let style = t.bx(i).style
     let row = isRow(t, i)
     let reverse = text.endsWith(keywordOf(style[css.FLEX_DIRECTION]), "reverse") != (row && isKeyword(style[css.DIRECTION], "rtl"))
@@ -131,7 +131,7 @@ fn layoutFlex(t: *mut Tree, i: usize, cw: f64, ch: f64) AllocError!f64 {
         let gaps = main_gap * (line.len as f64 - 1.0)
         var line_main = avail_main
         if avail_main < 0.0 {
-            line_main = outer_sum + math.max(0.0, gaps)
+            line_main = clampInnerHeight(t, i, outer_sum + math.max(0.0, gaps), cb_h)
         }
         resolveFlexible(line, line_main - math.max(0.0, gaps))
         // Sizes on both axes, and the line's cross size.
@@ -147,7 +147,7 @@ fn layoutFlex(t: *mut Tree, i: usize, cw: f64, ch: f64) AllocError!f64 {
                 let content_h = b.h
                 b.h = it.target
                 ratioWidth(t, it.box, cw)
-                try relayoutAt(t, it.box, content_h, cw, ch, ch >= 0.0)
+                try relayoutAt(t, it.box, content_h, cw, ch, definiteMain(t, it.box, ch))
                 let cb = t.bx(it.box)
                 line_cross = math.max(line_cross, cb.w + cb.margin[1] + cb.margin[3])
             }
@@ -159,7 +159,9 @@ fn layoutFlex(t: *mut Tree, i: usize, cw: f64, ch: f64) AllocError!f64 {
         if lines.len == 1 && !wrap {
             if row && ch >= 0.0 {
                 line_cross = ch
-            } else if !row {
+            } else if row {
+                line_cross = clampInnerHeight(t, i, line_cross, cb_h)
+            } else {
                 line_cross = cw
             }
         }
@@ -425,7 +427,7 @@ fn alignCross(t: *mut Tree, c: usize, row: bool, line_cross: f64, base: LineBase
 // a child with a percentage height).
 fn relayoutAt(t: *mut Tree, c: usize, laid_h: f64, cw: f64, ch: f64, definite: bool) AllocError!void {
     let h = t.bx(c).h
-    if !heightDependent(t, c) || (math.abs(h - laid_h) < 0.01 && !(definite && hasPercentChild(t, c))) {
+    if !heightDependent(t, c, definite) || (math.abs(h - laid_h) < 0.01 && !(definite && hasPercentChild(t, c))) {
         return
     }
     t.bx(c).forced_h = h
@@ -434,7 +436,7 @@ fn relayoutAt(t: *mut Tree, c: usize, laid_h: f64, cw: f64, ch: f64, definite: b
     t.bx(c).h = h
 }
 
-fn heightDependent(t: *Tree, c: usize) bool {
+fn heightDependent(t: *Tree, c: usize, definite: bool) bool {
     let kind = t.bx(c).kind
     if kind == BoxKind.Flex || kind == BoxKind.Grid {
         return true
@@ -442,7 +444,7 @@ fn heightDependent(t: *Tree, c: usize) bool {
     if kind != BoxKind.Block && kind != BoxKind.InlineBlock {
         return false
     }
-    return hasPercentChild(t, c)
+    return definite && hasPercentChild(t, c)
 }
 
 fn hasPercent(v: css.Value) bool {
