@@ -1,0 +1,17 @@
+import std.list.List
+
+fn ownEnumSymbolKeys(it: *mut Interp, o: u32, out: *mut List(u32)) JsError!void {
+    if it.heap.obj(o).class == Class.Proxy {
+        return
+    }
+
+    let np = it.heap.obj(o).nprops
+
+    for i in 0..np {
+        let p = it.heap.obj(o).props[i]
+
+        if (p.flags & F_ENUM) != 0 && isSymbolAtom(it, p.key) {
+            try out.append(p.key)
+        }
+    }
+}
