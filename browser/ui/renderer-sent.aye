@@ -66,6 +66,12 @@ fn rendererSent(slot: *mut TabSlot, tp: *mut TabProcess, got: ipc.Got) AllocErro
         .Probe { .. } => return takeProbe(slot, tp, got)
         .State { .. } => return "unexpected state"
         .BusyAsk { .. }, .Telemetry { .. }, .HostRequest { .. } => return rendererAsked(slot, tp, got)
+        .ReportLines { lines } => {
+            if got.frame != slot.id { return "bad report_lines" }
+
+            try keepReportLines(&mut slot.report, lines)
+        }
+
         .LoadStopped => {}
         .AttachTaken => {
             if tp.attach_ends_sent.len() == 0 { return "unexpected attach_taken" }

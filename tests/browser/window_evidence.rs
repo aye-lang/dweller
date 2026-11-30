@@ -43,3 +43,61 @@ fn window_evidence_lines() {
     }
     assert!(!err.lines().any(|l| l.starts_with("evidence:") && l.contains("secret")), "a query was logged:\n{err}");
 }
+
+/// P0.S6: Cmd+Shift+E saves the shown page's evidence folder,
+/// `<profile>/reports/<date>/<time>-<host>/`, with the files `daily.py
+/// run` writes per journey, from lines kept without the console echo
+/// (`browser/tests/ui/report.html`: a console line and a fetch answered
+/// 403), in a renderer and in the window's process.
+#[test]
+fn window_report_key() {
+    if !has_sdl() {
+        println!("skipped: no SDL2");
+        return;
+    }
+    let Some(srv) = server() else {
+        println!("skipped: cannot start python3 for the test server");
+        return;
+    };
+    let base = &srv.base;
+    for mode in ["site", "single"] {
+        let profile = scratch().join(format!("report-{mode}"));
+        let _ = std::fs::remove_dir_all(&profile);
+        let out = dweller_command()
+            .current_dir(root())
+            .env("DWELLER_PROCESS", mode)
+            .env("DWELLER_PROFILE", &profile)
+            .env("DWELLER_RESTORE", "0")
+            .arg(format!("{base}/ui/report.html"))
+            .args(["--font", "fixed", "--width", "400", "--height", "300", "--state"])
+            .args(["--frames", "1000", "--until-idle", "--events", "until:document.title%3D%3D%22fetched%20403%22 key:cmd+shift+e frame"])
+            .output()
+            .unwrap();
+        let err = text(&out.stderr);
+        assert!(out.status.success(), "{mode}: {}\n{err}", out.status);
+        let days: Vec<_> = std::fs::read_dir(profile.join("reports")).unwrap_or_else(|e| panic!("{mode}: no reports ({e})\n{err}")).map(|e| e.unwrap().path()).collect();
+        assert_eq!(days.len(), 1, "{mode}: {days:?}");
+        let folders: Vec<_> = std::fs::read_dir(&days[0]).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(folders.len(), 1, "{mode}: {folders:?}");
+        let folder = &folders[0];
+        let host = base.trim_start_matches("http://").split(':').next().unwrap();
+        assert!(folder.file_name().unwrap().to_str().unwrap().ends_with(&format!("-{host}")), "{mode}: {folder:?}");
+        for name in ["report.json", "screen.png", "console.log", "evidence.log", "telemetry.jsonl"] {
+            assert!(folder.join(name).is_file(), "{mode}: no {name} in {folder:?}");
+        }
+        let report = std::fs::read_to_string(folder.join("report.json")).unwrap();
+        assert!(report.contains(&format!("\"url\":\"{base}/ui/report.html\"")), "{mode}: {report}");
+        assert!(report.contains(&format!("\"process\":\"{mode}\"")), "{mode}: {report}");
+        let console = std::fs::read_to_string(folder.join("console.log")).unwrap();
+        assert!(console.lines().any(|l| l == "[log] report line one"), "{mode}: {console}");
+        let evidence = std::fs::read_to_string(folder.join("evidence.log")).unwrap();
+        let want = format!("evidence: http 403 fetch {base} /fetch-status/*");
+        assert!(evidence.lines().any(|l| l == want), "{mode}: no {want:?} in\n{evidence}");
+        assert!(!evidence.contains("secret") && !report.contains("secret"), "{mode}: a query was saved");
+        let png = std::fs::read(folder.join("screen.png")).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "{mode}: screen.png is not a PNG");
+        let state = text(&out.stdout);
+        assert!(state.contains(&format!("status Report saved: {}", folder.display())), "{mode}: {state}");
+        assert!(!err.contains("[log] report line one"), "{mode}: the console was echoed\n{err}");
+    }
+}

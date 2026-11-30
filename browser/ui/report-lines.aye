@@ -1,0 +1,74 @@
+import perf
+import std
+import std.list.List
+import std.mem.AllocError
+import std.mem.Allocator
+import std.text
+
+// What a tab's report keeps of its page (save-report.aye): its last
+// console messages and evidence lines, whether or not they are echoed
+// to stderr; from its renderer (ipc ReportLines) or, a page of this
+// process, from perf.takeReportLines.
+let MAX_REPORT_CONSOLE: usize = 500
+let MAX_REPORT_EVIDENCE: usize = 200
+
+struct ReportLines {
+    console: List([]mut u8)
+    evidence: List([]mut u8)
+}
+
+fn newReportLines(alloc: Allocator) ReportLines {
+    return ReportLines { console: List([]mut u8).init(alloc), evidence: List([]mut u8).init(alloc) }
+}
+
+fn freeReportLines(r: *mut ReportLines) {
+    for line in r.console.items() { r.console.alloc.free(line) }
+    for line in r.evidence.items() { r.evidence.alloc.free(line) }
+
+    r.console.deinit()
+    r.evidence.deinit()
+}
+
+/// Keeps `lines` (each ends with a NUL, perf/report-lines.aye): an
+/// "evidence: " line as evidence, any other as a console message.
+fn keepReportLines(r: *mut ReportLines, lines: []u8) AllocError!void {
+    var start: usize = 0
+
+    for i, c in lines {
+        if c != 0 { continue }
+
+        let line = lines[start..i]
+
+        start = i + 1
+
+        if text.startsWith(line, "evidence: ") {
+            try keepLine(&mut r.evidence, MAX_REPORT_EVIDENCE, line)
+        } else {
+            try keepLine(&mut r.console, MAX_REPORT_CONSOLE, line)
+        }
+    }
+}
+
+fn keepLine(ring: *mut List([]mut u8), max: usize, line: []u8) AllocError!void {
+    if ring.len() >= max { ring.alloc.free(ring.orderedRemove(0)) }
+
+    let owned = try ring.alloc.alloc(0 as u8, line.len)
+
+    std.mem.copy(owned, line)
+
+    try ring.append(owned)
+}
+
+/// The lines the pages of this process kept, for the shown tab.
+fn takeLocalReportLines(ui: *mut Ui) AllocError!void {
+    var lines = text.Builder.init(ui.alloc)
+    defer lines.deinit()
+
+    try perf.takeReportLines(&mut lines)
+
+    if lines.len() == 0 { return }
+
+    let slot = ui.slots[ui.active] orelse return
+
+    try keepReportLines(&mut slot.report, lines.bytes())
+}

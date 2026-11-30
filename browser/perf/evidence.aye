@@ -1,7 +1,8 @@
 // Evidence lines (docs/plans/daily.md, P0.S3): what a page saw go wrong
 // that telemetry does not keep, as "evidence: ..." lines on stderr with
 // the console echo (DWELLER_CONSOLE), for `tools/daily.py run` to copy
-// into a journey's evidence.log. An answer of HTTP status 400 or more to
+// into a journey's evidence.log, and always kept for the report of the
+// page (keepReportLine, P0.S6). An answer of HTTP status 400 or more to
 // a script's request (origin and path pattern, never a query), an
 // unhandled rejection, an error thrown in a worker.
 //
@@ -48,7 +49,12 @@ struct EvidenceLine {
         self.add(digits[20 - n..])
     }
 
+    // Kept for the report of the page; on stderr with the echo.
     fn write(self: *mut Self) {
+        keepReportLine(self.b[..self.n])
+        if !evidence_on {
+            return
+        }
         self.b[self.n] = '\n'
         std.fs.stderr().write(self.b[..self.n + 1]) catch |e| {}
     }
@@ -60,7 +66,7 @@ fn evidenceLine() EvidenceLine {
     return l
 }
 
-/// Evidence lines are written from now on (engine.setConsoleEcho).
+/// Evidence lines are written to stderr from now on (engine.setConsoleEcho).
 pub fn setEvidence(on: bool) {
     evidence_on = on
 }
@@ -69,9 +75,6 @@ pub fn setEvidence(on: bool) {
 /// request to `href` by `api` ("fetch", "xhr", "ws"):
 /// "evidence: http 403 fetch https://host /api/*/chat".
 pub fn noteHttpError(api: []u8, status: u64, href: []u8) {
-    if !evidence_on {
-        return
-    }
     var l = evidenceLine()
     l.add("http ")
     if status == 0 {
@@ -94,9 +97,6 @@ pub fn noteHttpError(api: []u8, status: u64, href: []u8) {
 /// error"), the first line of `message`, and where it was thrown when
 /// known: "evidence: rejection TypeError: x at https://host/a.js:12".
 pub fn noteScriptError(what: []u8, message: []u8, script: []u8, line: u32) {
-    if !evidence_on {
-        return
-    }
     var l = evidenceLine()
     l.add(what)
     l.addByte(' ')

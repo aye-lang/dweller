@@ -1,0 +1,52 @@
+// The lines a report of the page (ui/save-report.aye, docs/plans/daily.md
+// P0.S6) saves: console messages ("[log] ...") and evidence lines
+// ("evidence: ..."), kept whether or not they are echoed to stderr,
+// until the process that shows the page takes them (a renderer each
+// turn, ipc ReportLines; the window each loop iteration).
+//
+// Any thread (workers note evidence lines): under a lock. Each line is
+// cut to MAX_REPORT_LINE bytes and ends with a NUL; at most
+// MAX_REPORT_PENDING bytes wait, a line past that is dropped.
+
+import std.mem.AllocError
+import std.sync.Mutex
+import std.text
+
+let MAX_REPORT_LINE: usize = 2048
+let MAX_REPORT_PENDING: usize = 65536
+
+var report_lock: Mutex = Mutex.init()
+var report_pending: [65536]u8 = @zeroed([65536]u8)
+var report_len: usize = 0
+
+/// Keeps `line` for the report of the page (a NUL in it becomes a space).
+pub fn keepReportLine(line: []u8) {
+    var n = line.len
+    if n > MAX_REPORT_LINE {
+        n = MAX_REPORT_LINE
+    }
+    report_lock.lock()
+    defer report_lock.unlock()
+    if report_len + n + 1 > MAX_REPORT_PENDING {
+        return
+    }
+    for c in line[..n] {
+        if c == 0 {
+            report_pending[report_len] = ' '
+        } else {
+            report_pending[report_len] = c
+        }
+        report_len += 1
+    }
+    report_pending[report_len] = 0
+    report_len += 1
+}
+
+/// Appends the lines kept since the last call to `lines` (each ends with a
+/// NUL) and forgets them.
+pub fn takeReportLines(lines: *mut text.Builder) AllocError!void {
+    report_lock.lock()
+    defer report_lock.unlock()
+    try lines.append(report_pending[..report_len])
+    report_len = 0
+}

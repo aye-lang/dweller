@@ -1,0 +1,16 @@
+import ipc
+import perf
+import std.text
+
+// The console and evidence lines of this turn, for the window's report
+// of the page (perf/report-lines.aye, ui/save-report.aye).
+fn relayReportLines(r: *mut TabRenderer) !void {
+    var lines = text.Builder.init(r.alloc)
+    defer lines.deinit()
+
+    try perf.takeReportLines(&mut lines)
+
+    if lines.len() == 0 { return }
+
+    try send(r.alloc, r.conn, r.tab, ipc.Message.ReportLines { lines: lines.bytes() })
+}
