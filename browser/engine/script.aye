@@ -720,6 +720,7 @@ fn setUp(s: *mut Script) JsError!void {
     defer s.it.host_defined = false
 
     try js.installBuiltins(&mut s.it)
+    try js.readsBegin(&mut s.it, false)
     if js.gcStressRequested() {
         s.it.heap.threshold = 1
     }
@@ -829,6 +830,7 @@ fn setUp(s: *mut Script) JsError!void {
         let f = try s.it.newNative("moduleLoad", 4, moduleLoad)
         try js.setBackgroundLoads(&mut s.it, js.objVal(f))
     }
+    try js.readsReady(&mut s.it)
 }
 
 /// Frees the script of a page (before its document).

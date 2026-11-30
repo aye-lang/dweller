@@ -7,6 +7,7 @@ fn runScopePreludes(it: *mut Interp, l: *mut Link) JsError!void {
     defer it.host_defined = false
 
     try js.installBuiltins(it)
+    try js.readsBegin(it, true)
     try installScope(it)
     _ = try it.runScript(WIRE_JS)
     _ = try it.runScript(DOM_EXCEPTION_JS)
@@ -27,4 +28,5 @@ fn runScopePreludes(it: *mut Interp, l: *mut Link) JsError!void {
     if l.scope_hook |hook| {
         try hook(it)
     }
+    try js.readsReady(it)
 }

@@ -312,6 +312,8 @@ pub struct Interp {
     eval_site: u32 = NONE
     native_profile: ?*mut NativeProfile = null
     native_profile_checked: bool = false
+    // DWELLER_READS (reads.aye): null when off.
+    reads: ?*mut Reads = null
 
     pub fn create(alloc: Allocator) JsError!Interp {
         var it = Interp {
@@ -423,6 +425,7 @@ pub struct Interp {
     pub fn deinit(self: *mut Self) {
         vmDeinit(self)
         freeNativeProfile(self)
+        freeReads(self)
         self.import_meta.deinit()
         self.chunk_starts.deinit()
         self.chunk_urls.deinit()
