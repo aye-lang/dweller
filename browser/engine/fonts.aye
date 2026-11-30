@@ -97,6 +97,7 @@ fn loadWebFonts(alloc: Allocator, author: *mut css.Sheet, referrer: []u8, measur
         net.prefetch(alloc, hrefs.bytes(), net.Kind.Font, referrer)
     }
     var added = false
+    var last: []u8 = ""
     for w in wanted.items() {
         let d = descOf(faces[w.face], w.href)
         if held |cache| {
@@ -108,6 +109,11 @@ fn loadWebFonts(alloc: Allocator, author: *mut css.Sheet, referrer: []u8, measur
                 continue
             }
         }
+        if text.eql(w.href, last) {
+            try measure.addWebFont(d, "")
+            continue
+        }
+        last = w.href
         var file: []u8 = ""
         var owned: ?[]mut u8 = null
         defer {

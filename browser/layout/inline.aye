@@ -1059,8 +1059,9 @@ struct OpenFrag {
 
 // The distance from the top of the margin box of an atomic inline to its
 // baseline: the baseline of the last line inside an inline-block, of the
-// first line inside an inline table or flex container, or else the
-// bottom margin edge.
+// first line inside an inline table or flex container, the bottom
+// border edge of a checkbox or radio button, or else the bottom margin
+// edge.
 fn atomicAscent(t: *Tree, i: usize) f64 {
     let b = t.bx(i)
     if b.last_baseline >= 0.0 && b.kind == BoxKind.InlineBlock && !scrollsLines(t, i) {
@@ -1071,6 +1072,12 @@ fn atomicAscent(t: *Tree, i: usize) f64 {
     }
     if b.space != HORIZONTAL {
         return (b.margin[0] + b.h + b.margin[2]) / 2.0
+    }
+    if b.node |el| {
+        let kind = controlKind(t.doc, el)
+        if kind == ControlKind.Checkbox || kind == ControlKind.Radio {
+            return b.margin[0] + b.h
+        }
     }
     return b.margin[0] + b.h + b.margin[2]
 }

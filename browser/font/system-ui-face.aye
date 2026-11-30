@@ -1,0 +1,57 @@
+import std.mem.AllocError
+
+let SYSTEM_UI_NAMES = "system-ui|blinkmacsystemfont"
+let SYSTEM_UI = "/System/Library/Fonts/SFNS.ttf"
+let SYSTEM_UI_ITALIC = "/System/Library/Fonts/SFNSItalic.ttf"
+let SYSTEM_UI_KEY: u64 = 0x10000000000
+
+fn systemUiEnds(sys: *mut System, f: Font) AllocError!bool {
+    let fi = (try systemUiFace(sys, f.italic)) orelse return true
+    let face = sys.faces.items()[fi]
+
+    try sys.chain_faces.append(WebFace { family: []mut u8{}, weight_lo: face.lo, weight_hi: face.hi, italic: f.italic, ranges: []mut u32{}, url: []mut u8{}, face: fi })
+
+    return false
+}
+
+fn systemUiFace(sys: *mut System, italic: bool) AllocError!?usize {
+    let key = systemUiKey(italic)
+
+    if sys.os_loaded.get(key) == null { try sys.os_loaded.put(key, try systemUiOpened(sys, italic)) }
+
+    return loadedFace(sys.os_loaded.get(key) orelse NO_FACE)
+}
+
+fn systemUiOpened(sys: *mut System, italic: bool) AllocError!u32 {
+    let ft = openFace(sys.alloc, sys.library, systemUiPath(italic), 0) orelse return NO_FACE
+
+    try sys.faces.append(trackedFace(sys.library, ft, systemUiPath(italic)))
+
+    return (sys.faces.len() - 1) as u32
+}
+
+fn trackedFace(library: *mut FTLibraryRec, ft: *mut FTFaceRec, path: []u8) Face {
+    var face = faceOf(library, ft, []mut u8{}, path)
+
+    face.tracked = true
+
+    return face
+}
+
+fn systemUiPath(italic: bool) []u8 {
+    if italic { return SYSTEM_UI_ITALIC }
+
+    return SYSTEM_UI
+}
+
+fn systemUiKey(italic: bool) u64 {
+    if italic { return SYSTEM_UI_KEY + 1 }
+
+    return SYSTEM_UI_KEY
+}
+
+fn loadedFace(known: u32) ?usize {
+    if known == NO_FACE { return null }
+
+    return known as usize
+}

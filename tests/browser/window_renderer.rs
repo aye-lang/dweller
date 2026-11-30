@@ -771,27 +771,27 @@ fn window_renderer_history() {
     let cases: Vec<(String, Vec<String>, &str)> = vec![
         (to.into(), vec![format!("\naddress {page}?to=1\nhistory 2 of 2\n"), "length 2".into()], "location.href"),
         (
-            format!("{to} click:50,106 renderer:input renderer:loaded"),
+            format!("{to} click:50,102 renderer:input renderer:loaded"),
             vec![format!("\naddress {page}\nhistory 1 of 2\n"), "events load load load".into()],
             "history.back to another document",
         ),
         (
-            "renderer:loaded click:50,150 renderer:input renderer:loaded".into(),
+            "renderer:loaded click:50,142 renderer:input renderer:loaded".into(),
             vec![format!("\naddress {page}?q=sent\nhistory 2 of 2\n")],
             "form.submit",
         ),
         (
-            "renderer:loaded click:50,194 renderer:input key:cmd+[ renderer:loaded".into(),
+            "renderer:loaded click:50,182 renderer:input key:cmd+[ renderer:loaded".into(),
             vec![format!("\naddress {page}\nhistory 1 of 2\n"), "events load popstate hashchange popstate hashchange".into()],
             "location.hash, then back in the document",
         ),
         (
-            "renderer:loaded click:50,238 renderer:input key:cmd+[ renderer:loaded key:cmd+] renderer:loaded".into(),
+            "renderer:loaded click:50,222 renderer:input key:cmd+[ renderer:loaded key:cmd+] renderer:loaded".into(),
             vec![format!("\naddress {page}?pushed\nhistory 2 of 2\n"), "length 2 state {\"n\":1} events load popstate popstate".into()],
             "pushState, back and forward in the document",
         ),
         (
-            "renderer:loaded click:50,326 renderer:input renderer:loaded".into(),
+            "renderer:loaded click:50,302 renderer:input renderer:loaded".into(),
             vec![format!("\naddress {page}\nhistory 1 of 1\n"), "events load reload load".into()],
             "location.reload",
         ),
@@ -804,7 +804,7 @@ fn window_renderer_history() {
         }
     }
 
-    let (state, err) = run("renderer:loaded click:50,282 renderer:input", &tab);
+    let (state, err) = run("renderer:loaded click:50,262 renderer:input", &tab);
     assert!(state.contains(&format!("\naddress {page}\nhistory 1 of 1\n")), "{state}");
     assert_eq!(err, "", "the renderer refuses a top-level data: navigation itself (a console error), as the window's own process does");
 

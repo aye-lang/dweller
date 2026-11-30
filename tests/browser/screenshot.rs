@@ -2,7 +2,8 @@ use super::*;
 
 /// `browser/tests/paint/X.html`: `dweller screenshot --font fixed` in a
 /// 400x300 viewport must write exactly `X.png`; `full.html` is also taken
-/// with `--full` into `full.full.png`.
+/// with `--full` into `full.full.png`, and `2x/controls.html` at `--scale 2`
+/// into `2x/controls.png` (Chrome's themed borders of default controls).
 #[test]
 fn screenshot_fixtures() {
     let dir = root().join("browser").join("tests").join("paint");
@@ -34,6 +35,11 @@ fn screenshot_fixtures() {
         "browser/tests/paint/full.html".into(),
         vec!["--full"],
         dir.join("full.full.png"),
+    ));
+    runs.push((
+        "browser/tests/paint/2x/controls.html".into(),
+        vec!["--width", "240", "--height", "40", "--scale", "2"],
+        dir.join("2x").join("controls.png"),
     ));
     let bless = std::env::var_os("DWELLER_BLESS").is_some();
     let out_dir = scratch();
@@ -232,7 +238,7 @@ fn screenshot_viewport_lazy_image() {
 
 #[test]
 fn screenshot_errors() {
-    let usage = "error: usage: dweller screenshot FILE|URL -o OUT.png [--width W] [--height H] [--font fixed|system] [--full] [--wait-class NAME]\n";
+    let usage = "error: usage: dweller screenshot FILE|URL -o OUT.png [--width W] [--height H] [--font fixed|system] [--full] [--wait-class NAME] [--scale S]\n";
     expect(&["screenshot", "browser/tests/basic.html"], 2, "", usage);
     expect(&["screenshot", "-o", "x.png"], 2, "", usage);
     expect(

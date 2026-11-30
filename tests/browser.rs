@@ -92,6 +92,8 @@ mod serviceworker;
 mod storage;
 #[path = "browser/term.rs"]
 mod term;
+#[path = "browser/web_fonts.rs"]
+mod web_fonts;
 #[path = "browser/webgl.rs"]
 mod webgl;
 #[path = "browser/websocket.rs"]

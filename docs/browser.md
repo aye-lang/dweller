@@ -546,7 +546,7 @@ are in `browser/COMPILER_GAPS.md`.
 - **Acceptance:** screenshot golden tests compared by pixel hash; a
   manual checklist run once per milestone for the window.
 - Done: `dweller screenshot FILE|URL -o out.png [--width W] [--height
-  H] [--font fixed|system] [--full] [--wait-class NAME]` and `dweller [open] FILE|URL`.
+  H] [--font fixed|system] [--full] [--wait-class NAME] [--scale S]` and `dweller [open] FILE|URL`.
   Golden PNGs (`browser/tests/paint/`, fixed font, compared byte for
   byte), PNG checks, and headless window tests (SDL's dummy driver,
   `--frames N` with scripted `--events`, `--state`, `--save`; see
@@ -608,6 +608,58 @@ are in `browser/COMPILER_GAPS.md`.
     checkboxes and radio buttons are drawn replaced boxes; disabled
     controls are gray (UA sheet). `fieldset`/`legend` are plain blocks
     with a border (the legend does not sit on the border).
+    Vertical centring (`layout/center-control.aye`, after Blink's
+    `-internal-align-content-block: center` in `html.css` and
+    `AlignBlockContent` in `block_layout_algorithm_utils.cc`): a text
+    field, an input button and a `button` laid out as a block container
+    move their content down by half the free height of the content box;
+    a text field also centres a line taller than the box (unsafe), a
+    button only shifts down (safe). A text field with `display: flex` or
+    `grid` is still a block container, as Blink's
+    `LayoutTextControlSingleLine` is a block flow; a flex or grid
+    `button` keeps the flex/grid rules.
+    Text-field width (`layout/text-field-width.aye`, after Blink's
+    `TextFieldIntrinsicInlineSize` in `layout_box.cc`,
+    `GetAvgCharWidth` and `HasValidAvgCharWidth` in
+    `forms/layout_text_control.cc`, and `simple_font_data.cc`): with
+    `width: auto` the content width is `ceil(c * size + max(0,
+    round(ascent) - c))`, `c` the larger of the advance of `x` and its
+    rounding (macOS's average and maximum character widths); a first
+    family on Blink's invalid-average-width list uses `size` times the
+    advance of `0`. A block-level control (`display: block`, or a text
+    field with `display: flex`) keeps this width instead of filling its
+    containing block, as a flex item does.
+    Buttons (`layout/fit-content.aye`, after `html.css` and Blink's
+    `ShouldBlockContainerChildStretchAutoInlineSize` in `space_utils.cc`,
+    used by `block_layout_algorithm.cc`): `button`, input buttons,
+    `select` and `input type=color` are `box-sizing: border-box` in the
+    UA sheet, so `height` and `min-height` include the border and
+    padding; a block-level `button` or input button with `width: auto`
+    is shrink-to-fit instead of filling its containing block.
+    Other replaced controls keep their own size at any display (after
+    `html.css` and `SliderIntrinsicInlineSize` / `ThemePartIntrinsicSize`
+    in `core/layout/layout_box.cc`): checkbox and radio 13 x 13 with
+    margins `3px 3px 3px 4px` and `3px 3px 0 5px`, range 129 x 16 with a
+    `2px` margin, color `50px` x `27px` border box with a `1px` border
+    and `1px 2px` padding, progress `10em` x `1em` and meter `5em` x
+    `1em` (160 x 16 and 80 x 16 at 16 px); the baseline of a checkbox or
+    radio button is its bottom border edge (`AdjustCheckboxStyle` and
+    `AdjustRadioStyle` in `core/layout/layout_theme.cc`).
+    Borders and their paint (`css/ua.aye`, `css/fix-appearance.aye`,
+    `paint/themed-control.aye`, after `html.css`, `IsControlStyled` in
+    `core/layout/layout_theme.cc`, `ThemePainterDefault` in
+    `core/paint/theme_painter_default.cc` and `PaintTextField` /
+    `PaintButton` in `ui/native_theme/native_theme_base.cc`): text
+    fields have a `2px inset` border and buttons `2px outset
+    ButtonBorder`, which layout uses; `textarea` and `select` keep `1px
+    solid`. The four controls are `appearance: auto`; an author
+    declaration of a background, border, border radius, border image or
+    box shadow makes it `none` (Blink keeps `auto` as the computed value
+    and changes only the used appearance). With `auto` the border box is
+    painted as Chrome's theme instead of the CSS background and border:
+    a fill rounded by 2 px and a 1 px ring in the border color (outer
+    radius 2.5 px, inner 1.5 px), the same for every control; with
+    `none` the CSS border is painted (inset and outset as solid).
   - *Window* (`ui/forms.aye`): click, Tab and Shift+Tab focus; a focus
     ring; typing (SDL text input, so IME and UTF-8), Backspace, Delete,
     arrows, Home/End, Shift to select, Cmd+A/C/X/V (SDL clipboard);
@@ -1146,6 +1198,18 @@ on (`--no-js` turns it off), `dump` with `--js`.
     under spanning items; flex items that clip their overflow have no
     automatic minimum. `text-transform` (inherited) changes the case
     of inline text before it is measured (`layout/inline.aye`).
+    A single-line flex container with an auto height takes its line's
+    cross size (row) or its main size (column) from its content height
+    clamped by `min-height`/`max-height`, then aligns, so
+    `align-items: center` and `justify-content: center` use the height
+    that `min-height` adds (`layout/clamp-inner-height.aye`, after
+    Blink's `flex_layout_algorithm.cc`: `MainAxisContentExtent`, and
+    `GiveItemsFinalPositionAndSize` where a single line's cross size is
+    the container's; CSS Flexbox §9.4 step 15). A column item flexed in
+    such a container keeps its percentage children indefinite unless its
+    flex basis is definite (`layout/definite-main.aye`, Blink's
+    `is_initial_block_size_indefinite`; Flexbox §9.8). A `fieldset`
+    flex container is not clamped (its anonymous content box is).
   - *SVG* (`svg/`): inline `<svg>` and SVG images (`<img>`, CSS
     images, `data:` URLs) become pictures: `path` (all commands, arcs as
     cubics), `rect` (rounded), `circle`, `ellipse`, `line`, `polyline`,
@@ -1189,7 +1253,22 @@ on (`--no-js` turns it off), `dump` with `--js`.
     (Q6.21: only the fonts that ship with the OS, `/System/Library/Fonts`
     or `/usr/share/fonts`, indexed on the first named family; the fixed
     set under `DWELLER_RECORD`, `DWELLER_REPLAY`,
-    `DWELLER_FONT_SET=fixed` and in `dump`).
+    `DWELLER_FONT_SET=fixed` and in `dump`). `system-ui` and
+    `BlinkMacSystemFont` are the macOS system face, SF Pro
+    (`/System/Library/Fonts/SFNS.ttf`, `SFNSItalic.ttf` for italic),
+    as in Chrome: Blink turns `BlinkMacSystemFont` into `system-ui`
+    (`core/css/resolver/style_builder_converter.cc`) and resolves it with
+    `CTFontCreateUIFontForLanguage` (`MatchSystemUIFont` in
+    `platform/fonts/mac/font_matcher_mac.mm`, from `font_cache_mac.mm`).
+    The face is drawn at the CSS weight on its `wght` axis and at the
+    font size on its `opsz` axis (any variable face with `opsz` gets it,
+    as Blink's automatic optical sizing does in
+    `font_platform_data_mac.mm`), with the `trak` table's tracking at
+    that size that CoreText adds. Chrome does not know `-apple-system`
+    or `ui-sans-serif`, so they are passed over and the next family
+    decides; `ui-serif`, `ui-monospace` and `ui-rounded` still end the
+    list at the generic face. Without SFNS.ttf (Linux) and in the fixed
+    set, `system-ui` is the sans-serif face as before.
   - *Encodings and frames:* Shift_JIS, EUC-JP, ISO-2022-JP, GBK,
     gb18030, Big5 and EUC-KR (WHATWG decoders and encoders, tables
     generated from the index files) in the meta prescan and

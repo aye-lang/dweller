@@ -101,11 +101,11 @@ fn window_ime_caret_rect() {
         let two = ime_window("click:100,62 ~ compose:日本 ~", site, Some(&composing));
         let done = ime_window("click:100,62 ~ compose:日本 ~ text:日本 ~", site, Some(&committed));
 
-        assert_eq!(state(&focused, "ime-rect "), "ime-rect 27 53 1 16", "site {site}: {focused}");
-        assert_eq!(state(&one, "ime-rect "), "ime-rect 43 53 1 16", "site {site}");
-        assert_eq!(state(&two, "ime-rect "), "ime-rect 59 53 1 16", "site {site}");
+        assert_eq!(state(&focused, "ime-rect "), "ime-rect 27 55 1 16", "site {site}: {focused}");
+        assert_eq!(state(&one, "ime-rect "), "ime-rect 43 55 1 16", "site {site}");
+        assert_eq!(state(&two, "ime-rect "), "ime-rect 59 55 1 16", "site {site}");
         assert_eq!(state(&two, "composing "), "composing 日本", "site {site}");
-        assert_eq!(state(&done, "ime-rect "), "ime-rect 59 53 1 16", "site {site}");
+        assert_eq!(state(&done, "ime-rect "), "ime-rect 59 55 1 16", "site {site}");
 
         let a = png_rgba(&std::fs::read(&composing).unwrap());
         let b = png_rgba(&std::fs::read(&committed).unwrap());
@@ -122,7 +122,7 @@ fn window_ime_caret_rect() {
         let zoomed_wait = if site { "frame renderer:frame" } else { "frame" };
         let zoomed = ime_window(&format!("key:cmd+= key:cmd+= key:cmd+= key:cmd+= key:cmd+= {zoomed_wait} click:200,84 ~ compose:に ~"), site, None);
 
-        assert_eq!(state(&zoomed, "ime-rect "), "ime-rect 86 66 1 32", "site {site}: {zoomed}");
+        assert_eq!(state(&zoomed, "ime-rect "), "ime-rect 86 70 1 32", "site {site}: {zoomed}");
         shots.push(std::fs::read(&composing).unwrap());
     }
 

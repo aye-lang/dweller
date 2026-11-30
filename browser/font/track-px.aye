@@ -1,0 +1,12 @@
+import std.math
+import std.mem.AllocError
+
+fn trackPx(sys: *mut System, fi: usize, size: f64) AllocError!f64 {
+    let face = sys.faces.items()[fi]
+    let key = (fi as u64 << 32) | (math.floor(size * 64.0) as u64 & 0xFFFFFFFF)
+
+    if !face.tracked { return 0.0 }
+    if sys.tracks.get(key) == null { try sys.tracks.put(key, trakUnits(sys.alloc, face.ft, size) * size / face.ft.units_per_em as f64) }
+
+    return sys.tracks.get(key) orelse 0.0
+}

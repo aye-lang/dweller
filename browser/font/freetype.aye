@@ -214,6 +214,7 @@ extern fn FT_Get_Sfnt_Table(face: *mut FTFaceRec, tag: i32) ?*mut TTOS2Start
 extern fn FT_Get_MM_Var(face: *mut FTFaceRec, master: *mut ?*mut FTMMVar) i32
 extern fn FT_Done_MM_Var(library: *mut FTLibraryRec, master: *mut FTMMVar) i32
 extern fn FT_Set_Var_Design_Coordinates(face: *mut FTFaceRec, n: u32, coords: [*]c_long) i32
+extern fn FT_Load_Sfnt_Table(face: *mut FTFaceRec, tag: c_ulong, offset: c_long, buffer: ?[*]u8, length: *mut c_ulong) i32
 
 let FT_LOAD_NO_SCALE: i32 = 1
 // FT_LOAD_RENDER | FT_LOAD_NO_BITMAP | FT_LOAD_TARGET_LIGHT: an
@@ -230,6 +231,7 @@ let FT_GLYPH_FORMAT_OUTLINE: u32 = 0x6F75746C
 let FT_SFNT_OS2: i32 = 2
 let FT_FACE_FLAG_MULTIPLE_MASTERS: i64 = 256
 let WGHT_TAG: u64 = 0x77676874
+let OPSZ_TAG: u64 = 0x6F70737A
 let FT_PIXEL_MODE_GRAY: u8 = 2
 let FT_PIXEL_MODE_BGRA: u8 = 7
 let FT_KERNING_UNSCALED: u32 = 2
@@ -276,7 +278,7 @@ pub struct Face {
     // empty for a system face.
     data: []mut u8
     // Does the face free `data`? Not the weight instances of a web face,
-    // which share their face's file.
+    // nor the later faces of a shared file (one per `@font-face` rule).
     own: bool
     // The file of a system face (a slice of the constant lists), to open
     // its weight instances; "" for a web face.
@@ -291,6 +293,9 @@ pub struct Face {
     axis: i32
     // A weight instance: its `wght` coordinate, else 0.
     wght: f64
+    opsz_lo: f64
+    opsz_hi: f64
+    tracked: bool
     kerning: bool
     // Only color bitmaps at fixed sizes (emoji).
     color: bool
@@ -354,6 +359,7 @@ pub struct System {
     runs: List(Run)
     hb_buffer: ?*mut HbBuffer
     widths: WidthCache
+    tracks: IntMap(u64, f64)
 
     /// Loads the system fonts. `NoFont` when not even a regular
     /// sans-serif face is found.
@@ -389,6 +395,7 @@ pub struct System {
                     runs: List(Run).init(alloc),
                     hb_buffer: null,
                     widths: WidthCache.init(alloc),
+                    tracks: IntMap(u64, f64).init(alloc),
                 }
                 var index = [12]usize{0, ..}
                 var ok = true
@@ -473,6 +480,7 @@ pub struct System {
         self.key.deinit()
         self.runs.deinit()
         self.widths.deinit()
+        self.tracks.deinit()
         FT_Done_FreeType(self.library)
     }
 
@@ -534,20 +542,18 @@ pub struct System {
     /// Adds the web font `file` (a TrueType or OpenType file, copied)
     /// for the `@font-face` rule `d`; false when FreeType cannot read it
     /// (or `file` is empty: it could not be fetched), and the URL is not
-    /// wanted again. A file already added for another rule is reused.
+    /// wanted again. A file added for another rule gets one more face.
     pub fn addWebFont(self: *mut Self, d: FaceDesc, file: []u8) AllocError!bool {
         if !self.webFontWanted(d) {
             return true
         }
-        var fi: ?usize = null
+        var shared: []mut u8 = []mut u8{}
         for w in self.web.items() {
             if text.eql(w.url, d.url) {
-                fi = w.face
+                shared = self.faces.items()[w.face].data
             }
         }
-        if fi == null {
-            fi = try self.loadMemoryFace(file)
-        }
+        let fi = try self.loadMemoryFace(file, shared)
         if fi == null {
             let address = try self.alloc.alloc(0 as u8, d.url.len)
             for i, c in d.url {
@@ -595,31 +601,35 @@ pub struct System {
         return true
     }
 
-    // Loads the font file `file` (copied) as a face; its index in
-    // `faces`, null when FreeType cannot read it.
-    fn loadMemoryFace(self: *mut Self, file: []u8) AllocError!?usize {
-        if file.len == 0 {
-            return null
-        }
-        let data = try self.alloc.alloc(0 as u8, file.len)
-        for i, c in file {
-            data[i] = c
-        }
-        var out: ?*mut FTFaceRec = null
-        if FT_New_Memory_Face(self.library, data.ptr, data.len as i64, 0, &mut out) != 0 {
-            self.alloc.free(data)
-            return null
-        }
-        if out |ft| {
-            if ft.units_per_em == 0 {
-                FT_Done_Face(ft)
-                self.alloc.free(data)
+    // A face of the font file `file` (copied), or of `shared` (the file of
+    // another face) when not empty; its index in `faces`, null if unread.
+    fn loadMemoryFace(self: *mut Self, file: []u8, shared: []mut u8) AllocError!?usize {
+        let own = shared.len == 0
+        var data = shared
+        if own {
+            if file.len == 0 {
                 return null
             }
-            try self.faces.append(faceOf(self.library, ft, data, ""))
-            return self.faces.len() - 1
+            data = try self.alloc.alloc(0 as u8, file.len)
+            for i, c in file {
+                data[i] = c
+            }
         }
-        self.alloc.free(data)
+        var out: ?*mut FTFaceRec = null
+        if FT_New_Memory_Face(self.library, data.ptr, data.len as i64, 0, &mut out) == 0 {
+            if out |ft| {
+                if ft.units_per_em > 0 {
+                    var face = faceOf(self.library, ft, data, "")
+                    face.own = own
+                    try self.faces.append(face)
+                    return self.faces.len() - 1
+                }
+                FT_Done_Face(ft)
+            }
+        }
+        if own {
+            self.alloc.free(data)
+        }
         return null
     }
 
@@ -679,12 +689,13 @@ pub struct System {
     // Shapes the run `r` of `s` starting at `pen` px; returns the pen
     // after it.
     fn shapeRun(self: *mut Self, f: Font, s: []u8, r: Run, pen: f64, out: ?*mut List(Placed)) AllocError!f64 {
-        let face = try self.weighted(r.face, f.weight)
+        let face = try self.weighted(r.face, f.weight, f.size)
         let fi = face as usize
         let ft = self.faces.items()[fi].ft
         // Synthetic bold: a bold font from a face lighter than 600.
         let bold = f.bold && self.faces.items()[fi].hi < 600.0 && !self.faces.items()[fi].color
         let scale = f.size / ft.units_per_em as f64
+        let track = try trackPx(self, fi, f.size)
         var x = pen
         if @hasLink("harfbuzz") {
             if self.hb_buffer |buf| {
@@ -696,7 +707,7 @@ pub struct System {
                             if out |list| {
                                 try list.append(Placed { face: face, glyph: g.glyph, x: x + g.x_offset as f64 * scale, y: g.y_offset as f64 * scale, cluster: g.cluster, bold: bold })
                             }
-                            x += g.advance as f64 * scale
+                            x += g.advance as f64 * scale + track
                         }
                         return x
                     }
@@ -740,22 +751,23 @@ pub struct System {
             if out |list| {
                 try list.append(Placed { face: face, glyph: glyph, x: x + kern as f64 * scale, y: 0.0, cluster: at as u32, bold: bold })
             }
-            x += (units + kern) as f64 * scale
+            x += (units + kern) as f64 * scale + track
             prev = glyph
         }
         return x
     }
 
     // The face to draw face `fi` with at the CSS weight `weight`: `fi`
-    // itself, or for a variable face, its instance at that weight
-    // (clamped to the face's range; opened on first use).
-    fn weighted(self: *mut Self, fi: u32, weight: f64) AllocError!u32 {
+    // itself, or for a variable face, its instance at that weight and at
+    // the optical size `size` (clamped to the face's ranges; opened on first use).
+    fn weighted(self: *mut Self, fi: u32, weight: f64, size: f64) AllocError!u32 {
         let face = self.faces.items()[fi as usize]
         if face.axis < 0 {
             return fi
         }
         let w = math.floor(math.clamp(weight, face.lo, face.hi) + 0.5)
-        let key = (fi as u64 << 16) | (w as u64 & 0xFFFF)
+        let opsz = opticalSize(face, size)
+        let key = (fi as u64 << 32) | (opsz as u64 << 16) | (w as u64 & 0xFFFF)
         if self.instances.get(key) |known| {
             return known
         }
@@ -770,13 +782,14 @@ pub struct System {
             inst = openFace(self.alloc, self.library, face.path, face.ft.face_index)
         }
         if inst |ft| {
-            if setWeight(self.library, ft, face.axis, w) {
+            if setWeight(self.library, ft, face.axis, w, opsz) {
                 var g = faceOf(self.library, ft, face.data, face.path)
                 g.own = false
                 g.lo = w
                 g.hi = w
                 g.axis = -1
                 g.wght = w
+                g.tracked = face.tracked
                 try self.faces.append(g)
                 result = (self.faces.len() - 1) as u32
             } else {
@@ -1033,6 +1046,8 @@ fn faceOf(library: *mut FTLibraryRec, ft: *mut FTFaceRec, data: []mut u8, path: 
     var lo = weight
     var hi = weight
     var axis: i32 = -1
+    var opsz_lo = 0.0
+    var opsz_hi = 0.0
     if (ft.face_flags & FT_FACE_FLAG_MULTIPLE_MASTERS) != 0 {
         var mm: ?*mut FTMMVar = null
         if FT_Get_MM_Var(ft, &mut mm) == 0 {
@@ -1043,6 +1058,11 @@ fn faceOf(library: *mut FTLibraryRec, ft: *mut FTFaceRec, data: []mut u8, path: 
                             axis = k as i32
                             lo = axes[k].minimum as f64 / 65536.0
                             hi = axes[k].maximum as f64 / 65536.0
+                        }
+
+                        if axes[k].tag as u64 == OPSZ_TAG && axes[k].minimum < axes[k].maximum {
+                            opsz_lo = axes[k].minimum as f64 / 65536.0
+                            opsz_hi = axes[k].maximum as f64 / 65536.0
                         }
                     }
                 }
@@ -1059,6 +1079,9 @@ fn faceOf(library: *mut FTLibraryRec, ft: *mut FTFaceRec, data: []mut u8, path: 
         hi: hi,
         axis: axis,
         wght: 0.0,
+        opsz_lo: opsz_lo,
+        opsz_hi: opsz_hi,
+        tracked: false,
         kerning: (ft.face_flags & FT_FACE_FLAG_KERNING) != 0,
         color: color,
         hb: null,
@@ -1174,8 +1197,8 @@ fn mirrored(c: u32) u32 {
 }
 
 // Sets the `wght` axis (axis `axis`) of the variable face `ft` to `w`,
-// the other axes to their defaults.
-fn setWeight(library: *mut FTLibraryRec, ft: *mut FTFaceRec, axis: i32, w: f64) bool {
+// `opsz` to `opsz` when that is not 0, the other axes to their defaults.
+fn setWeight(library: *mut FTLibraryRec, ft: *mut FTFaceRec, axis: i32, w: f64, opsz: f64) bool {
     var mm: ?*mut FTMMVar = null
     if FT_Get_MM_Var(ft, &mut mm) != 0 {
         return false
@@ -1186,7 +1209,7 @@ fn setWeight(library: *mut FTLibraryRec, ft: *mut FTFaceRec, axis: i32, w: f64) 
         if m.axis |axes| {
             if m.num_axis as usize <= 16 && axis >= 0 && (axis as usize) < m.num_axis as usize {
                 for k in 0..m.num_axis as usize {
-                    coords[k] = axes[k].def
+                    coords[k] = axisDefault(axes[k], opsz)
                 }
                 coords[axis as usize] = math.floor(w * 65536.0) as c_long
                 ok = FT_Set_Var_Design_Coordinates(ft, m.num_axis, coords[..].ptr) == 0

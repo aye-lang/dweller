@@ -1,7 +1,7 @@
 // `dweller screenshot FILE|URL -o OUT.png [--width W] [--height H]
-// [--font fixed|system] [--full] [--wait-class NAME]`: loads a page, lays it out in a
-// viewport W x H CSS px (default 800 x 600), paints it at one device
-// pixel per CSS px and writes a PNG. `--full` makes the image as tall as
+// [--font fixed|system] [--full] [--wait-class NAME] [--scale S]`: loads a page, lays it out in a
+// viewport W x H CSS px (default 800 x 600), paints it at S device
+// pixels per CSS px (default 1, at most 4) and writes a PNG. `--full` makes the image as tall as
 // the document. The font is the system's (FreeType; `fixed` when none is
 // found) unless `--font` says otherwise; `--font system` fails without
 // one.
@@ -13,7 +13,7 @@ import std
 import std.mem.Allocator
 import std.text
 
-let SHOT_USAGE = "usage: dweller screenshot FILE|URL -o OUT.png [--width W] [--height H] [--font fixed|system] [--full] [--wait-class NAME]"
+let SHOT_USAGE = "usage: dweller screenshot FILE|URL -o OUT.png [--width W] [--height H] [--font fixed|system] [--full] [--wait-class NAME] [--scale S]"
 
 struct ShotOptions {
     target: []u8
@@ -24,10 +24,11 @@ struct ShotOptions {
     face: []u8
     full: bool
     wait_class: []u8
+    scale: f64
 }
 
 fn shotOptions(args: [][]u8) ?ShotOptions {
-    var o = ShotOptions { target: "", out: "", width: 800.0, height: 600.0, face: "", full: false, wait_class: "" }
+    var o = ShotOptions { target: "", out: "", width: 800.0, height: 600.0, face: "", full: false, wait_class: "", scale: 1.0 }
     var i: usize = 0
     while i < args.len {
         let a = args[i]
@@ -54,6 +55,14 @@ fn shotOptions(args: [][]u8) ?ShotOptions {
         } else if text.eql(a, "--wait-class") && more {
             o.wait_class = args[i + 1]
             i += 1
+        } else if text.eql(a, "--scale") && more {
+            o.scale = text.parseFloat(args[i + 1]) catch |e| {
+                return null
+            }
+            if o.scale < 1.0 || o.scale > 4.0 {
+                return null
+            }
+            i += 1
         } else if text.eql(a, "--full") {
             o.full = true
         } else if o.target.len == 0 && !text.startsWith(a, "-") {
@@ -70,7 +79,7 @@ fn shotOptions(args: [][]u8) ?ShotOptions {
 }
 
 fn screenshot(alloc: Allocator, args: [][]u8) i32 {
-    var o = ShotOptions { target: "", out: "", width: 0.0, height: 0.0, face: "", full: false, wait_class: "" }
+    var o = ShotOptions { target: "", out: "", width: 0.0, height: 0.0, face: "", full: false, wait_class: "", scale: 1.0 }
     if shotOptions(args) |parsed| {
         o = parsed
     } else {
@@ -148,11 +157,11 @@ fn render(alloc: Allocator, page: *mut engine.Page, o: ShotOptions, measure: dyn
     if o.full {
         height = std.math.ceil(list.height)
     }
-    var canvas = try paint.Canvas.init(alloc, o.width as usize, height as usize)
+    var canvas = try paint.Canvas.init(alloc, (o.width * o.scale) as usize, (height * o.scale) as usize)
     defer canvas.deinit()
     canvas.clear(list.background)
     var painter = paint.TextPainter.init(alloc, system)
     defer painter.deinit()
-    try paint.render(&list, &mut canvas, paint.View { scale: 1.0, dx: 0.0, dy: 0.0 }, &mut painter)
+    try paint.render(&list, &mut canvas, paint.View { scale: o.scale, dx: 0.0, dy: 0.0 }, &mut painter)
     return paint.encodePng(alloc, canvas.width, canvas.height, canvas.pixels)
 }
