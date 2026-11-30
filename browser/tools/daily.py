@@ -10,7 +10,9 @@ as `--events` words of browser/ui/script.aye and writes the evidence to
 <out>/<date>/<journey>/: result.json, screen.png, stderr.log, console.log,
 evidence.log (the `evidence:` lines: HTTP errors, unhandled rejections,
 worker errors; their count is result.json's evidence_lines) and
-telemetry.jsonl. A `go` path that is not a URL is taken from the
+telemetry.jsonl. result.json also has each click, type, key and compose
+step's ms from its input to the frame that shows it (`steps`), their p95
+and the loops over 100 ms after the first paint (see timing). A `go` path that is not a URL is taken from the
 current directory. Exit 1 when a journey failed.
 """
 import argparse
@@ -89,6 +91,17 @@ WORD_MAX = 1024
 # last word: the screenshot shows the page as the journey left it.
 FRAMES = 60
 CONSOLE_LINE = re.compile(r"^\[[a-z]+\] ")
+# The DWELLER_TIMING records (perf/perf.aye; the value is in ns), parsed as window_perf.py does.
+RECORD = re.compile(r"DWELLER_TIMING\t([^\t]+)\t(\d+)\t([^\n]*)")
+# The steps timed from input to frame, by the label of their input_to_frame
+# records (ui/note-input-sent.aye; text input is labelled key too).
+TIMED = {"click": "click", "type": "key", "key": "key", "compose": "key"}
+# A word with no event before each type, key and compose step: its
+# "script: until" line marks where the step starts in stderr, as a click
+# step's find: line does.
+MARK = "until:true"
+# A loop of the window (`ui_loop`) or a task of a renderer (`r_task`) over this is a slow loop.
+SLOW_LOOP_MS = 100
 
 
 def encoded(arg):
@@ -138,13 +151,13 @@ def plan(journey):
         elif kind == "click":
             out += ["find:" + encoded(value), "click:found"]
         elif kind == "type":
-            out += typed(value, where)
+            out += [MARK, *typed(value, where)]
         elif kind == "key":
-            out.append("key:" + value)
+            out += [MARK, "key:" + value]
         elif kind == "compose":
             if "_" in value or len(value.encode()) > TEXT_MAX:
                 raise ValueError(f"{where}: compose: takes at most {TEXT_MAX} bytes and no \"_\": {value!r}")
-            out.append("compose:" + value.replace(" ", "_"))
+            out += [MARK, "compose:" + value.replace(" ", "_")]
         elif kind == "wheel":
             out += [f"wheel:{1 if value > 0 else -1}"] * abs(value)
         elif kind == "wait":
@@ -206,9 +219,73 @@ def outcome(journey, words, stderr, code):
     return True, None, ""
 
 
+def pct(xs, q):
+    """The q quantile of xs (window_perf.py's); None when xs is empty."""
+    if not xs:
+        return None
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+
+def timing(journey, words, stderr):
+    """result.json's timing fields from the window's DWELLER_TIMING records.
+
+    An input_to_frame record runs from an input sent to the renderer to the
+    ack that follows the frame holding it (ui/note-input-acked.aye). While
+    one input is outstanding, later inputs start no record; at the ack the
+    next record starts for them, labelled with the first input's kind. A
+    text: word is one input (one SDL text event) however many characters
+    it holds, so it gives one record; a type step of several words, or
+    inputs sent while a slow handler runs, give a chain of several, and a
+    step's time is the sum of its records: from its first input to the
+    frame that shows its last one.
+
+    The records come in the order of the inputs. Each timed step starts at
+    its probe's line (find: or MARK), and a record goes to the step started
+    last, except that the step before it, while it has no record, takes the
+    next record of its label: its ack can come after the next step's probe,
+    as the renderer answers probes before it paints. Records labelled move,
+    wheel or host belong to no step.
+    """
+    kinds = {n: next(key for key in step if key != "timeout_s") for n, step in enumerate(journey["steps"], 1)}
+    probes = [n for word, n in words if word.startswith(("find:", "until:"))]
+    times = {n: [] for n, kind in kinds.items() if kind in TIMED}
+    done, current, late, painted, loops = 0, None, None, False, 0
+    for line in stderr.splitlines():
+        if line.startswith(("script: found ", "script: until ")):
+            n = probes[done] if done < len(probes) else None
+            done += 1
+            if n in times and n != current:
+                late = current if current and not times[current] else None
+                current = n
+            continue
+        record = RECORD.search(line)
+        if not record:
+            continue
+        name, ms, label = record.group(1), int(record.group(2)) / 1e6, record.group(3)
+        if name == "ui_first_paint":
+            painted = True
+        elif name in ("ui_loop", "r_task") and painted and ms > SLOW_LOOP_MS:
+            loops += 1
+        elif name == "input_to_frame" and label in ("click", "key"):
+            if late and TIMED[kinds[late]] == label:
+                times[late].append(ms)
+                late = None
+            elif current:
+                times[current].append(ms)
+    steps = [{"step": n, "kind": kinds[n], "input_to_frame_ms": round(sum(xs), 1) if xs else None}
+             for n, xs in times.items()]
+    p95 = {}
+    for kind in ("click", "key"):
+        xs = [s["input_to_frame_ms"] for s in steps if TIMED[s["kind"]] == kind and s["input_to_frame_ms"] is not None]
+        p95[kind] = pct(xs, 0.95)
+    return {"click_p95_ms": p95["click"], "key_p95_ms": p95["key"], "loops_over_100ms": loops, "steps": steps}
+
+
 def run_journey(args, journey, folder):
     """Runs one journey in the window; writes its evidence to folder; returns its result."""
-    result = {"id": journey["id"], "pass": False, "failed_step": None, "reason": "", "seconds": 0.0, "evidence_lines": 0}
+    result = {"id": journey["id"], "pass": False, "failed_step": None, "reason": "", "seconds": 0.0, "evidence_lines": 0,
+              "click_p95_ms": None, "key_p95_ms": None, "loops_over_100ms": None, "steps": []}
     try:
         start, words, limit = plan(journey)
     except ValueError as err:
@@ -219,7 +296,7 @@ def run_journey(args, journey, folder):
     try:
         profile = scratch / "profile"
         copy_profile(args.profile, profile)
-        env = window_env(not args.headless, DWELLER_PROFILE=str(profile), DWELLER_CONSOLE="1")
+        env = window_env(not args.headless, DWELLER_PROFILE=str(profile), DWELLER_CONSOLE="1", DWELLER_TIMING="1")
         if journey.get("file"):
             # The page's file picker answers with the journey's file (picker-args.aye).
             env["DWELLER_PICKER"] = "printf '%s\\n' " + shlex.quote(str(Path(journey["file"]).resolve()))
@@ -239,6 +316,7 @@ def run_journey(args, journey, folder):
         evidence = [line for line in stderr.splitlines() if line.startswith("evidence: ")]
         (folder / "evidence.log").write_text("".join(line + "\n" for line in evidence))
         result["evidence_lines"] = len(evidence)
+        result.update(timing(journey, words, stderr))
         # The copy has no telemetry of its own: every line is this run's.
         (folder / "telemetry.jsonl").write_text("".join(p.read_text() for p in sorted((profile / "telemetry").glob("*.jsonl"))))
         if code is None:
@@ -276,8 +354,9 @@ def run_journeys(args):
             if not result["failed_step"]:
                 where = result["reason"]
         verdict = "PASS" if result["pass"] else "FAIL"
-        # The timing columns come with P0.S4.
-        print(f"{j['id']:<{width}}  {verdict}  {where}  click_p95 -  key_p95 -  loops>100ms -", flush=True)
+        click, key, loops = (("-" if result[k] is None else f"{result[k]:.0f}")
+                             for k in ("click_p95_ms", "key_p95_ms", "loops_over_100ms"))
+        print(f"{j['id']:<{width}}  {verdict}  {where}  click_p95 {click}  key_p95 {key}  loops>100ms {loops}", flush=True)
     print(f"{len(journeys) - failed} passed, {failed} failed")
     if failed:
         sys.exit(1)
