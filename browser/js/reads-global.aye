@@ -1,0 +1,25 @@
+fn readsGlobalName(it: *mut Interp, id: u32) u32 {
+    return match it.ast.node(id) {
+        .Ident { name, depth, .. } => readsGlobalIdent(name, depth)
+        _ => NONE
+    }
+}
+
+fn readsGlobalIdent(name: u32, depth: u32) u32 {
+    if depth != DEPTH_GLOBAL || name == A_THIS || name == A_UNDEFINED { return NONE }
+    return name
+}
+
+fn readsGlobalHas(it: *mut Interp, id: u32) JsError!bool {
+    let name = readsGlobalName(it, id)
+
+    if name == NONE { return true }
+    return it.hasPropertyJs(it.global, name)
+}
+
+fn readsNoteGlobal(it: *mut Interp, r: *mut Reads, id: u32, found: bool, type_name: []u8) {
+    let name = readsGlobalName(it, id)
+
+    if name == NONE || (found && !r.platform_globals.contains(name)) { return }
+    readsEmit(it, r, r.global_atom, name, 1, "", type_name, it.ast.spans.items()[id].start)
+}

@@ -1,0 +1,22 @@
+pub fn hostErrorSite(it: *mut Interp, a: Args) JsError!Value {
+    let v = it.arg(a, 0)
+
+    noteHostErrorSite(it, objectOf(v), numberOrZero(it.arg(a, 1)))
+
+    return v
+}
+
+fn numberOrZero(v: Value) f64 {
+    return match v {
+        .Num { n } => n
+        _ => 0
+    }
+}
+
+fn noteHostErrorSite(it: *mut Interp, o: u32, n: f64) {
+    if !isUnplacedError(it, o) || !(n >= 2 && n < 8589934592) { return }
+    let t = n as u32
+
+    if !isPageNode(it, t / 2) { return }
+    it.heap.obj(o).data = ObjData.Site { node: t / 2, api: t % 2 == 1 }
+}

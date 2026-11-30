@@ -1,0 +1,17 @@
+fn noteErrorSite(it: *mut Interp, o: u32, any_op: bool) {
+    if !(it.heap.obj(o).data is .None) { return }
+    if any_op && it.frames.len() > 0 { return noteOperatorSite(it, o, innermostFunc(it)) }
+    noteCallerSite(it, o)
+}
+
+fn noteOperatorSite(it: *mut Interp, o: u32, func: u32) {
+    if !isPageFunc(it, func) { return noteCallerSite(it, o) }
+    if isCallIn(it, it.call_site, func) { it.heap.obj(o).data = ObjData.Site { node: it.call_site, api: false } }
+}
+
+fn noteCallerSite(it: *mut Interp, o: u32) {
+    var api = false
+    let node = callerNode(it, &mut api)
+
+    if node != 0 { it.heap.obj(o).data = ObjData.Site { node: node, api: api } }
+}

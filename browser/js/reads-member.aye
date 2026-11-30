@@ -1,0 +1,25 @@
+pub fn readsLoadNamed(it: *mut Interp, st: *mut VmState, e: *mut IcEntry, v: Value, id: u32) JsError!Value {
+    e.state = IC_MEGA
+    let key = vmMemberName(it, id)
+    let got = try vmLoadNamed(it, st, e, v, key)
+
+    readsNoteMember(it, id, v, key, got)
+
+    return got
+}
+
+fn readsNoteMember(it: *mut Interp, id: u32, v: Value, key: u32, got: Value) {
+    let r = it.reads orelse return
+    let o = objectOf(v)
+
+    if o == NONE || id as usize >= it.ast.spans.len() { return }
+    readsEmit(it, r, readsKind(it, r, o), key, 1, "", readsType(it, got), it.ast.spans.items()[id].start)
+}
+
+pub fn readsNoteDescriptor(it: *mut Interp, o: u32, key: u32, got: Value) {
+    let r = it.reads orelse return
+    let site = it.call_site
+
+    if site == 0 || site as usize >= it.ast.spans.len() { return }
+    readsEmit(it, r, readsKind(it, r, o), key, 4, " ?desc", readsType(it, got), it.ast.spans.items()[site].start)
+}

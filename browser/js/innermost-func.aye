@@ -1,0 +1,25 @@
+fn innermostFunc(it: *Interp) u32 {
+    return closureFunc(it, it.frames.items()[it.frames.len() - 1].func)
+}
+
+fn closureFunc(it: *Interp, fo: u32) u32 {
+    if fo == NONE { return NONE }
+    return match it.heap.obj(fo).data {
+        .Closure { func, .. } => func
+        _ => NONE
+    }
+}
+
+fn isPageFunc(it: *Interp, func: u32) bool {
+    return func == NONE || chunkUrlAt(it, it.ast.func(func).start) != 0
+}
+
+fn isCallIn(it: *Interp, node: u32, func: u32) bool {
+    if !isPageNode(it, node) { return false }
+    if func == NONE { return true }
+    return isInFunc(it.ast.func(func), it.ast.spans.items()[node].start)
+}
+
+fn isInFunc(fi: FuncInfo, at: u32) bool {
+    return fi.start <= at && at < fi.end
+}

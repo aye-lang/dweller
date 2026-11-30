@@ -1,0 +1,16 @@
+pub fn readsTypeOfGlobal(it: *mut Interp, id: u32) JsError!Value {
+    let r = it.reads orelse return vmTypeOfGlobal(it, id)
+    let found = try readsGlobalHas(it, id)
+    let t = try vmTypeOfGlobal(it, id)
+
+    if t is .Str { readsNoteGlobal(it, r, id, found, readsStrBytes(it, t)) }
+
+    return t
+}
+
+fn readsStrBytes(it: *mut Interp, v: Value) []u8 {
+    return match v {
+        .Str { s } => it.heap.bytes(s)
+        _ => ""
+    }
+}

@@ -1,0 +1,54 @@
+pub fn readsReady(it: *mut Interp) JsError!void {
+    let r = it.reads orelse return
+
+    try readsKindInterfaces(it, r)
+    try readsKindSingletons(it, r)
+}
+
+fn readsIsPlatformData(r: *mut Reads, p: Prop) bool {
+    return (p.flags & F_ACCESSOR) == 0 && !r.builtin_globals.contains(p.key)
+}
+
+fn readsKindInterfaces(it: *mut Interp, r: *mut Reads) JsError!void {
+    for i in 0..it.heap.obj(it.global).nprops {
+        try readsKindInterface(it, r, it.heap.obj(it.global).props[i])
+    }
+}
+
+fn readsKindInterface(it: *mut Interp, r: *mut Reads, p: Prop) JsError!void {
+    try r.platform_globals.put(p.key, 0)
+
+    let proto = readsInterfaceProto(it, r, p)
+
+    if proto != NONE && !r.interface_of.contains(proto) { try r.interface_of.put(proto, p.key) }
+}
+
+fn readsInterfaceProto(it: *mut Interp, r: *mut Reads, p: Prop) u32 {
+    let f = objectOf(p.value)
+
+    if !readsIsPlatformData(r, p) || f == NONE || it.heap.obj(f).class != Class.Function { return NONE }
+    if it.heap.findProp(f, A_PROTOTYPE) |j| { return objectOf(it.heap.obj(f).props[j].value) }
+    return NONE
+}
+
+fn readsKindSingletons(it: *mut Interp, r: *mut Reads) JsError!void {
+    for i in 0..it.heap.obj(it.global).nprops {
+        try readsKindSingleton(it, r, it.heap.obj(it.global).props[i])
+    }
+}
+
+fn readsKindSingleton(it: *mut Interp, r: *mut Reads, p: Prop) JsError!void {
+    let o = objectOf(p.value)
+
+    if !readsIsPlatformData(r, p) || o == NONE || it.heap.obj(o).class == Class.Function || readsKind(it, r, o) != NONE { return }
+    try readsPutCapitalized(it, r, o, it.heap.atoms.name(p.key))
+}
+
+fn readsPutCapitalized(it: *mut Interp, r: *mut Reads, o: u32, name: []u8) JsError!void {
+    if name.len == 0 || name[0] < 'a' || name[0] > 'z' { return }
+    let b = try it.builder()
+    defer it.release(b)
+    try b.appendByte(name[0] - 'a' + 'A')
+    try b.append(name[1..])
+    try r.interface_of.put(o, try it.intern(b.bytes()))
+}
