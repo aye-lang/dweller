@@ -239,7 +239,8 @@ what goes wrong is a card the next morning without the owner writing it.
 | P0.S2b | f8879023 + main fix | `daily.py run` on fixtures: test.click, test.go2, test.file PASS, test.miss FAIL at step 2. Main added: a later `go` waits for the new document; a journey `file` answers the picker (`DWELLER_PICKER`) |
 | P0.S3 | e4b38636 | `evidence:` lines for HTTP >= 400 (fetch, xhr, refused ws), rejections, worker errors; `evidence.log` per journey; `window_evidence_lines` passes (rerun in main). A rejection has no location yet: P0.S7 |
 | P0.S4 | 7984abaa | click/key to frame per step, p95 and loops>100ms in the line and result.json; test.slow: click 304, key 304, loops 2 (rerun in main) |
-| P0.S5 | (this commit) | the table and ranked list below; 5 cards; evidence query fix |
+| P0.S5 | a681487a | the table and ranked list below; 5 cards; evidence query fix |
+| P0.S6 | 61b5df0e | Cmd+Shift+E saves `<profile>/reports/<UTC day>/<HHMMSS>-<host>/` (report.json, screen.png, console.log, evidence.log, telemetry.jsonl); console and evidence lines now reach the browser process always (IPC `ReportLines`); `window_report_key` passes (rerun in main). Not kept: a cross-site iframe's lines |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 

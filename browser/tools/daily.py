@@ -335,7 +335,8 @@ def run_journeys(args):
         raise ValueError("no journey matches")
     if not args.binary.exists():
         raise ValueError(f"no binary {args.binary} (browser/build.sh)")
-    day = args.out / datetime.date.today().isoformat()
+    # The UTC day, as the window's report folders and telemetry day files.
+    day = args.out / datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     width = max(len(j["id"]) for j in journeys)
     failed = 0
     for j in journeys:
