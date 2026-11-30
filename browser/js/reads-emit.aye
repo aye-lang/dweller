@@ -1,0 +1,11 @@
+fn readsEmit(it: *mut Interp, r: *mut Reads, kind: u32, name: u32, bit: u8, what: []u8, type_name: []u8, at: u32) {
+    let k = (kind as u64) << 32 | name as u64
+    let written = r.written.get(k) orelse 0
+
+    if kind == NONE || name == NONE || (written & bit) != 0 { return }
+    let url_atom = chunkUrlAt(it, at)
+
+    if url_atom == 0 { return }
+    r.written.put(k, written | bit) catch return
+    readsWrite(it, r.prefix, kind, name, what, type_name, it.heap.atoms.name(url_atom))
+}

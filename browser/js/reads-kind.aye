@@ -1,0 +1,19 @@
+fn readsKind(it: *mut Interp, r: *mut Reads, o: u32) u32 {
+    var cur = o
+    var hops: u32 = 0
+
+    while cur != NONE && hops < 64 {
+        if r.interface_of.get(cur) |k| { return k }
+        if it.heap.obj(cur).class == Class.Proxy { return NONE }
+        if it.heap.findProp(cur, A_CONSTRUCTOR) |i| { return NONE }
+        cur = it.heap.obj(cur).proto
+        hops += 1
+    }
+
+    return NONE
+}
+
+fn readsType(it: *mut Interp, v: Value) []u8 {
+    if v is .Null { return "null" }
+    return it.typeOf(v)
+}

@@ -1,0 +1,32 @@
+import std.map.IntMap
+
+pub fn readsBegin(it: *mut Interp, worker: bool) JsError!void {
+    if !readsWanted() { return }
+    try readsStart(it, try readsCreate(it, worker))
+}
+
+fn readsWanted() bool {
+    let p = getenv("DWELLER_READS".ptr) orelse return false
+
+    return p[0] != 0 && p[0] != '0'
+}
+
+fn readsPrefix(worker: bool) []u8 {
+    if worker { return "reads(worker): " }
+    return "reads: "
+}
+
+fn readsCreate(it: *mut Interp, worker: bool) JsError!*mut Reads {
+    return try it.alloc.create(Reads { prefix: readsPrefix(worker), interface_of: IntMap(u32, u32).init(it.alloc), platform_globals: IntMap(u32, u8).init(it.alloc), builtin_globals: IntMap(u32, u8).init(it.alloc), written: IntMap(u64, u8).init(it.alloc), global_atom: try it.intern("global") })
+}
+
+fn readsStart(it: *mut Interp, r: *mut Reads) JsError!void {
+    let g = it.heap.obj(it.global)
+
+    it.reads = r
+    reads_on = true
+
+    for i in 0..g.nprops {
+        try r.builtin_globals.put(g.props[i].key, 0)
+    }
+}

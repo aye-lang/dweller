@@ -1,0 +1,31 @@
+import std
+import std.mem.AllocError
+import std.text
+
+fn readsWrite(it: *mut Interp, prefix: []u8, kind: u32, name: u32, what: []u8, type_name: []u8, url: []u8) {
+    let b = it.builder() catch return
+    defer it.release(b)
+    readsLine(it, b, prefix, kind, name, what, type_name, readsUrlNoQuery(url)) catch return
+    std.fs.stderr().write(b.bytes()) catch |e| {}
+}
+
+fn readsUrlNoQuery(url: []u8) []u8 {
+    var end: usize = 0
+
+    while end < url.len && url[end] != '?' && url[end] != '#' { end += 1 }
+
+    return url[..end]
+}
+
+fn readsLine(it: *mut Interp, b: *mut text.Builder, prefix: []u8, kind: u32, name: u32, what: []u8, type_name: []u8, url: []u8) AllocError!void {
+    try b.append(prefix)
+    try b.append(it.heap.atoms.name(kind))
+    try b.appendByte('.')
+    try b.append(it.heap.atoms.name(name))
+    try b.append(what)
+    try b.append(" -> ")
+    try b.append(type_name)
+    try b.append(" @ ")
+    try b.append(url)
+    try b.appendByte('\n')
+}

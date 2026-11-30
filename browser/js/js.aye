@@ -318,50 +318,40 @@ pub fn thrownIsError(it: *Interp) bool {
 }
 
 /// Where the statement that ran last is (the one that threw, for an
-/// uncaught exception): the URL of its script (sets `line`, from 1; for
-/// an inline script, the line of its document), or "" when it is not
-/// known.
+/// uncaught exception): the URL of its script (sets `line`, from 1), or
+/// "" when it is not known.
 pub fn lastStatementPlace(it: *Interp, line: *mut u32) []u8 {
     return nodePlace(it, it.last_stmt, line)
 }
 
-/// Where Error object `v` was made by page script (error-site.aye): the
-/// URL of the script (sets `line`, from 1; for an inline script, the
-/// line of its document), or "" when it is not known.
-/// `api` is set to the callee of the page's call when the error was made
-/// in the engine's built-in JS that call ran ("crypto.subtle.digest"),
-/// else "".
 pub fn errorPlace(it: *Interp, v: Value, line: *mut u32, api: *mut []u8) []u8 {
     line.* = 0
     api.* = ""
-    let o = objectOf(v)
-    if o == NONE {
-        return ""
-    }
-    match it.heap.obj(o).data {
-        .Site { node, api: from } => {
-            if from {
-                match it.ast.node(node) {
-                    .Call { callee, .. } => {
-                        api.* = it.ast.srcText(callee)
-                    }
-                    .New { callee, .. } => {
-                        api.* = it.ast.srcText(callee)
-                    }
-                    _ => {}
-                }
-            }
-            return nodePlace(it, node, line)
-        }
-        .SiteAt { at } => {
-            return sourcePlace(it, at, line)
-        }
-        _ => {}
-    }
-    return ""
+    if objectOf(v) == NONE { return "" }
+    return sitePlace(it, objectOf(v), line, api)
 }
 
-// The URL of the script of AST node `id` (sets `line`), or "".
+fn sitePlace(it: *Interp, o: u32, line: *mut u32, api: *mut []u8) []u8 {
+    return match it.heap.obj(o).data {
+        .Site { node, api: from_api } => callPlace(it, node, from_api, line, api)
+        .SiteAt { at } => sourcePlace(it, at, line)
+        _ => ""
+    }
+}
+
+fn callPlace(it: *Interp, node: u32, from_api: bool, line: *mut u32, api: *mut []u8) []u8 {
+    if from_api { api.* = calleeText(it, node) }
+    return nodePlace(it, node, line)
+}
+
+fn calleeText(it: *Interp, node: u32) []u8 {
+    return match it.ast.node(node) {
+        .Call { callee, .. } => it.ast.srcText(callee)
+        .New { callee, .. } => it.ast.srcText(callee)
+        _ => ""
+    }
+}
+
 fn nodePlace(it: *Interp, id: u32, line: *mut u32) []u8 {
     line.* = 0
     if id == 0 || id as usize >= it.ast.spans.len() {
@@ -370,8 +360,6 @@ fn nodePlace(it: *Interp, id: u32, line: *mut u32) []u8 {
     return sourcePlace(it, it.ast.spans.items()[id].start, line)
 }
 
-// The URL of the script holding position `at` of `ast.source` (sets
-// `line`), or "".
 fn sourcePlace(it: *Interp, at: u32, line: *mut u32) []u8 {
     line.* = 0
     let starts = it.chunk_starts.items()

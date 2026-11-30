@@ -1,0 +1,23 @@
+fn chunkUrlAt(it: *Interp, at: u32) u32 {
+    let starts = it.chunk_starts.items()
+    var lo: usize = 0
+    var hi = starts.len
+
+    while lo < hi {
+        let mid = (lo + hi) / 2
+
+        if starts[mid] <= at {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+
+    if lo == 0 { return 0 }
+    return it.chunk_urls.items()[lo - 1]
+}
+
+fn isPageNode(it: *Interp, node: u32) bool {
+    if node == 0 || node as usize >= it.ast.spans.len() { return false }
+    return chunkUrlAt(it, it.ast.spans.items()[node].start) != 0
+}
