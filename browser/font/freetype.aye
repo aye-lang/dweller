@@ -276,7 +276,7 @@ pub struct Face {
     // empty for a system face.
     data: []mut u8
     // Does the face free `data`? Not the weight instances of a web face,
-    // which share their face's file.
+    // nor the later faces of a shared file (one per `@font-face` rule).
     own: bool
     // The file of a system face (a slice of the constant lists), to open
     // its weight instances; "" for a web face.
@@ -534,20 +534,18 @@ pub struct System {
     /// Adds the web font `file` (a TrueType or OpenType file, copied)
     /// for the `@font-face` rule `d`; false when FreeType cannot read it
     /// (or `file` is empty: it could not be fetched), and the URL is not
-    /// wanted again. A file already added for another rule is reused.
+    /// wanted again. A file added for another rule gets one more face.
     pub fn addWebFont(self: *mut Self, d: FaceDesc, file: []u8) AllocError!bool {
         if !self.webFontWanted(d) {
             return true
         }
-        var fi: ?usize = null
+        var shared: []mut u8 = []mut u8{}
         for w in self.web.items() {
             if text.eql(w.url, d.url) {
-                fi = w.face
+                shared = self.faces.items()[w.face].data
             }
         }
-        if fi == null {
-            fi = try self.loadMemoryFace(file)
-        }
+        let fi = try self.loadMemoryFace(file, shared)
         if fi == null {
             let address = try self.alloc.alloc(0 as u8, d.url.len)
             for i, c in d.url {
@@ -595,31 +593,35 @@ pub struct System {
         return true
     }
 
-    // Loads the font file `file` (copied) as a face; its index in
-    // `faces`, null when FreeType cannot read it.
-    fn loadMemoryFace(self: *mut Self, file: []u8) AllocError!?usize {
-        if file.len == 0 {
-            return null
-        }
-        let data = try self.alloc.alloc(0 as u8, file.len)
-        for i, c in file {
-            data[i] = c
-        }
-        var out: ?*mut FTFaceRec = null
-        if FT_New_Memory_Face(self.library, data.ptr, data.len as i64, 0, &mut out) != 0 {
-            self.alloc.free(data)
-            return null
-        }
-        if out |ft| {
-            if ft.units_per_em == 0 {
-                FT_Done_Face(ft)
-                self.alloc.free(data)
+    // A face of the font file `file` (copied), or of `shared` (the file of
+    // another face) when not empty; its index in `faces`, null if unread.
+    fn loadMemoryFace(self: *mut Self, file: []u8, shared: []mut u8) AllocError!?usize {
+        let own = shared.len == 0
+        var data = shared
+        if own {
+            if file.len == 0 {
                 return null
             }
-            try self.faces.append(faceOf(self.library, ft, data, ""))
-            return self.faces.len() - 1
+            data = try self.alloc.alloc(0 as u8, file.len)
+            for i, c in file {
+                data[i] = c
+            }
         }
-        self.alloc.free(data)
+        var out: ?*mut FTFaceRec = null
+        if FT_New_Memory_Face(self.library, data.ptr, data.len as i64, 0, &mut out) == 0 {
+            if out |ft| {
+                if ft.units_per_em > 0 {
+                    var face = faceOf(self.library, ft, data, "")
+                    face.own = own
+                    try self.faces.append(face)
+                    return self.faces.len() - 1
+                }
+                FT_Done_Face(ft)
+            }
+        }
+        if own {
+            self.alloc.free(data)
+        }
         return null
     }
 
