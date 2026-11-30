@@ -1,0 +1,19 @@
+import std.mem.AllocError
+
+/// The HTML parser made the `script` element `el`, whose text starts on
+/// document line `line` (from 1).
+pub fn noteScriptLine(doc: *mut Document, el: NodeId, line: u32) AllocError!void {
+    try doc.script_lines.append(ScriptLine { el: el, line: line })
+}
+
+/// The document line the text of the `script` element `el` starts on,
+/// or 0 when the HTML parser did not make it.
+pub fn scriptLineOf(doc: *Document, el: NodeId) u32 {
+    for l in doc.script_lines.items() {
+        if same(l.el, el) {
+            return l.line
+        }
+    }
+
+    return 0
+}

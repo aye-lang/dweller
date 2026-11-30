@@ -4,8 +4,8 @@
      and 500 (the query is never logged), a refused WebSocket handshake,
      unhandled rejections (an Error the page made, and one a browser API
      made: each named at the page's line, also when IndexedDB made it in
-     a later task) and a worker that throws: each gives an "evidence:"
-     line on stderr. -->
+     a later task, and in a second inline script: at its document line)
+     and a worker that throws: each gives an "evidence:" line on stderr. -->
 <p>evidence</p>
 <script>
 fetch('/fetch-status/403?token=secret').then(r => console.log('fetch ' + r.status));
@@ -25,4 +25,7 @@ indexedDB.open('evidence', 2).onsuccess = e => {
   const old = indexedDB.open('evidence', 1);
   old.onerror = () => Promise.reject(old.error);
 };
+</script>
+<script>
+Promise.reject(new RangeError('second script'));
 </script>

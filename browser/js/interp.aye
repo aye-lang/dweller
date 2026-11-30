@@ -292,14 +292,19 @@ pub struct Interp {
     script_strict: bool = false
     // Where an uncaught exception came from (telemetry): the statement
     // that ran last, and for each parsed source its start in
-    // `ast.source` and its URL (`source_url` when it was parsed).
+    // `ast.source`, its URL (`source_url` when it was parsed) and the
+    // line of its document it starts on (`source_line`, taken by the next
+    // source parsed; 0 for line 1: an inline script's lines count from
+    // the start of the HTML document).
     last_stmt: u32 = 0
     // The call node of the native or recursive call running (0 for none),
     // for error-site.aye.
     call_site: u32 = 0
     source_url: u32 = 0
+    source_line: u32 = 0
     chunk_starts: List(u32)
     chunk_urls: List(u32)
+    chunk_lines: List(u32)
     // The bytecode VM (vm.aye), unless DWELLER_JS_VM=0; vmInit decides on
     // the first call.
     vm: ?*mut VmState = null
@@ -317,6 +322,7 @@ pub struct Interp {
             import_meta: IntMap(u32, u32).init(alloc),
             chunk_starts: List(u32).init(alloc),
             chunk_urls: List(u32).init(alloc),
+            chunk_lines: List(u32).init(alloc),
             globals: GlobalNames.init(alloc),
             natives: List(NativeEntry).init(alloc),
             stack: List(Value).init(alloc),
@@ -420,6 +426,7 @@ pub struct Interp {
         self.import_meta.deinit()
         self.chunk_starts.deinit()
         self.chunk_urls.deinit()
+        self.chunk_lines.deinit()
         self.jobs.deinit()
         self.tagged.deinit()
         self.field_keys.deinit()
@@ -2851,6 +2858,8 @@ pub struct Interp {
         }
         try self.chunk_starts.append(base)
         try self.chunk_urls.append(src_url)
+        try self.chunk_lines.append(self.source_line)
+        self.source_line = 0
         let message = try self.builder()
         defer self.release(message)
         tokenize(self.alloc, src, &mut lx) catch |e| {

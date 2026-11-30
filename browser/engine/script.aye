@@ -1193,6 +1193,10 @@ fn runCode(s: *mut Script, el: NodeId, code: []u8, parser: bool) AllocError!void
     if perf.telemetryOn() {
         try noteSourceUrl(s, el)
     }
+    // An inline script's lines count from the start of the document.
+    if s.page.doc.attr(el, "src") == null {
+        s.it.source_line = dom.scriptLineOf(&s.page.doc, el)
+    }
     enter(s)
     var failed: ?JsError = null
     s.it.runScript(code) catch |e| {

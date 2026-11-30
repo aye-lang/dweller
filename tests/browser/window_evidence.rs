@@ -8,7 +8,8 @@ use super::*;
 /// WebSocket handshake, unhandled rejections (P0.S7: each at the line
 /// of page script that made its Error, with the API the page called
 /// when the error was made in the engine's built-in JS; P0.S7b: also
-/// when IndexedDB made it in a later task) and an error
+/// when IndexedDB made it in a later task; P0.S8: lines counted from
+/// the start of the document, also in a second inline script) and an error
 /// thrown in a worker (with the place it was thrown).
 #[test]
 fn window_evidence_lines() {
@@ -36,12 +37,13 @@ fn window_evidence_lines() {
         format!("evidence: http 403 fetch {base} /fetch-status/*"),
         format!("evidence: http 500 xhr {base} /fetch-status/*"),
         format!("evidence: http refused ws {} /ws/refuse", base.replace("http:", "ws:")),
-        // Lines of an inline script count from its own start (the line of
-        // `<script>` is its line 1), not from the document's.
-        format!("evidence: rejection TypeError: s is not a function at {base}/ui/evidence.html:9"),
-        format!("evidence: rejection TypeError: boom2 at {base}/ui/evidence.html:10"),
-        format!("evidence: rejection NotSupportedError: Algorithm: Unrecognized name at {base}/ui/evidence.html:11 (from crypto.subtle.digest)"),
-        format!("evidence: rejection VersionError: The database could not be opened: VersionError. at {base}/ui/evidence.html:16 (from indexedDB.open)"),
+        // Lines of an inline script count from the start of the document,
+        // as browsers do (P0.S8), also in a second inline script.
+        format!("evidence: rejection TypeError: s is not a function at {base}/ui/evidence.html:18"),
+        format!("evidence: rejection TypeError: boom2 at {base}/ui/evidence.html:19"),
+        format!("evidence: rejection NotSupportedError: Algorithm: Unrecognized name at {base}/ui/evidence.html:20 (from crypto.subtle.digest)"),
+        format!("evidence: rejection VersionError: The database could not be opened: VersionError. at {base}/ui/evidence.html:25 (from indexedDB.open)"),
+        format!("evidence: rejection RangeError: second script at {base}/ui/evidence.html:30"),
         format!("evidence: worker error Error: worker boom at {base}/ui/evidence-worker.js:2"),
     ] {
         assert!(lines.contains(&want.as_str()), "no {want:?} in\n{err}");

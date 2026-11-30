@@ -318,14 +318,16 @@ pub fn thrownIsError(it: *Interp) bool {
 }
 
 /// Where the statement that ran last is (the one that threw, for an
-/// uncaught exception): the URL of its script (sets `line`, from 1), or
-/// "" when it is not known.
+/// uncaught exception): the URL of its script (sets `line`, from 1; for
+/// an inline script, the line of its document), or "" when it is not
+/// known.
 pub fn lastStatementPlace(it: *Interp, line: *mut u32) []u8 {
     return nodePlace(it, it.last_stmt, line)
 }
 
 /// Where Error object `v` was made by page script (error-site.aye): the
-/// URL of the script (sets `line`, from 1), or "" when it is not known.
+/// URL of the script (sets `line`, from 1; for an inline script, the
+/// line of its document), or "" when it is not known.
 /// `api` is set to the callee of the page's call when the error was made
 /// in the engine's built-in JS that call ran ("crypto.subtle.digest"),
 /// else "".
@@ -373,6 +375,10 @@ fn nodePlace(it: *Interp, id: u32, line: *mut u32) []u8 {
     }
     let src = it.ast.source.bytes()
     var n: u32 = 1
+    let first = it.chunk_lines.items()[k - 1]
+    if first > 1 {
+        n = first
+    }
     var i = starts[k - 1] as usize
     while i < at as usize && i < src.len {
         if src[i] == '\n' {
