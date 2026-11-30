@@ -26,7 +26,10 @@ import std.mem.AllocError
 import std.text
 
 /// Whether DWELLER_READS is on (the environment's, so the same for
-/// every engine of the process): the one branch on the read paths.
+/// every engine of the process): the one branch, on the slow paths of
+/// the reads (an inline-cache miss), so that the fast paths have none.
+/// While it is on, a GetNamedProperty cache stays megamorphic
+/// (readsLoadNamed) and LdaGlobal finds no global cell (vmGlobalSlot).
 /// An engine without the platform's set-up (no readsBegin) has no
 /// Interp.reads and writes nothing.
 pub var reads_on: bool = false
@@ -187,8 +190,19 @@ fn readsLine(it: *mut Interp, b: *mut text.Builder, prefix: []u8, kind: u32, nam
     try b.appendByte('\n')
 }
 
-/// GetNamedProperty: `v.key` of Member node `id` gave `got`.
-pub fn readsNoteMember(it: *mut Interp, id: u32, v: Value, key: u32, got: Value) {
+/// The slow GetNamedProperty (an inline-cache miss) with the reads on:
+/// `v.name` of Member node `id`. The cache `e` is made megamorphic
+/// first, so that it never hits and every load of the node comes here.
+pub fn readsLoadNamed(it: *mut Interp, st: *mut VmState, e: *mut IcEntry, v: Value, id: u32) JsError!Value {
+    e.state = IC_MEGA
+    let key = vmMemberName(it, id)
+    let got = try vmLoadNamed(it, st, e, v, key)
+    readsNoteMember(it, id, v, key, got)
+    return got
+}
+
+// GetNamedProperty: `v.key` of Member node `id` gave `got`.
+fn readsNoteMember(it: *mut Interp, id: u32, v: Value, key: u32, got: Value) {
     let r = it.reads orelse return
     let o = objectOf(v)
     if o == NONE || id as usize >= it.ast.spans.len() {
@@ -298,15 +312,29 @@ fn readsGlobalHas(it: *mut Interp, id: u32) JsError!bool {
     return true
 }
 
-/// LdaGlobal with the reads on.
+/// The slow LdaGlobal (no global cell) with the reads on. The first run
+/// of a load always comes here (vmGlobalSlot gives no cell while the
+/// reads are on, and a new node has no cell hint), and that is enough:
+/// a later run that finds the cell reads the same name, written before.
 pub fn readsLdaGlobal(it: *mut Interp, id: u32) JsError!Value {
-    let r = it.reads orelse return vmLdaGlobal(it, id)
+    let r = it.reads orelse return readsReadGlobal(it, id)
     if !(try readsGlobalHas(it, id)) {
         readsNoteGlobal(it, r, id, false, "undefined")
     }
-    let v = try vmLdaGlobal(it, id)
+    let v = try readsReadGlobal(it, id)
     readsNoteGlobal(it, r, id, true, readsType(it, v))
     return v
+}
+
+// vmLdaGlobal without the global cell.
+fn readsReadGlobal(it: *mut Interp, id: u32) JsError!Value {
+    match it.ast.node(id) {
+        .Ident { name, depth, slot, .. } => {
+            return it.readIdent(id, name, depth, slot)
+        }
+        _ => {}
+    }
+    unreachable
 }
 
 /// TypeOfGlobal with the reads on (the type is what `typeof` gave).

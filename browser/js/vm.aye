@@ -1457,11 +1457,7 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                 let id = vmIdx(bytes, pc, w) as u32
                 pc += w as usize
                 regs[fp] = acc
-                if reads_on {
-                    acc = try readsLdaGlobal(it, id)
-                } else {
-                    acc = try vmLdaGlobal(it, id)
-                }
+                acc = try vmLdaGlobal(it, id)
                 regs = it.stack.buf[..it.stack.count]
             }
             75 => {
@@ -1476,11 +1472,12 @@ fn vmLoop(it: *mut Interp, st: *mut VmState, f: *mut VmFault, depth: usize) JsEr
                     acc = p.value
                 } else {
                     regs[fp] = acc
-                    acc = try vmLoadNamed(it, st, e, o, vmMemberName(it, id))
+                    if reads_on {
+                        acc = try readsLoadNamed(it, st, e, o, id)
+                    } else {
+                        acc = try vmLoadNamed(it, st, e, o, vmMemberName(it, id))
+                    }
                     regs = it.stack.buf[..it.stack.count]
-                }
-                if reads_on {
-                    readsNoteMember(it, id, o, vmMemberName(it, id), acc)
                 }
             }
             76 => {

@@ -9,6 +9,12 @@ fn vmGlobalSlot(it: *mut Interp, id: u32, name: u32) u32 {
     }
 
     if it.heap.findProp(it.global, name) |i| {
+        if reads_on {
+            // DWELLER_READS: no cell, so a load's first run is seen
+            // (reads.aye, readsLdaGlobal).
+            return NONE
+        }
+
         it.prop_caches.items()[id].slot = i
 
         return i

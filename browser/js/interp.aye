@@ -2939,8 +2939,14 @@ pub struct Interp {
                 return JsError.Thrown
             }
         }
+        var fresh = emptyPropCache()
+        if reads_on {
+            // DWELLER_READS: no global-cell hint (slot 0) before a load's
+            // first run (reads.aye, readsLdaGlobal).
+            fresh.slot = NONE
+        }
         while self.prop_caches.len() < self.ast.nodes.len() {
-            try self.prop_caches.append(emptyPropCache())
+            try self.prop_caches.append(fresh)
         }
         try self.heap.growEnv(self.glex, self.globals.count)
         for name in r.top_vars.items() {
