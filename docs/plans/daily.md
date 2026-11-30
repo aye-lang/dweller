@@ -136,6 +136,10 @@ Outcome: the owner is signed in to all five sites in Dweller.
 | P1.S2 | the identity of decision 3: UA string for requests, `navigator` (page and workers), `userAgentData`, `Sec-CH-UA*` headers, one source for all | unit test: the values agree; the claude.ai challenge is run again and its result is noted | – |
 | P1.S3 | what the network stack shows: TLS ClientHello and HTTP/2 settings of our libcurl against Chrome's (a capture of each) | a card: equal, or the differences and what libcurl can change | – |
 | P1.S4.. | one step per cause of P1.S1 and P1.S3, in rank order (known candidate: `crypto.subtle` beyond `digest`) | each with its unit test; the last one: Claude and ChatGPT journeys reach the sign-in page | P1.S1, S3 |
+| P1.S4e | Claude's sign-in page: `this.#n.get is not a function` at `signin-*.js:2` (private field read); find the engine case and fix it | a JS test that fails before; `claude.open` reaches the sign-in form | – |
+| P1.S4f | ChatGPT's front page: `a.item is not a function` at `chatgpt.com/:149`; find which list lacks `item()` | a JS or WPT test that fails before; `chatgpt.open` finds `#prompt-textarea` | – |
+| P1.S4f2 | own keys of host lists as Chrome: `Object.keys`, `getOwnPropertyNames`, `for-in` and spread on NodeList/HTMLCollection give the indices, and the hidden `__nodes`/`__childNodes` helpers are not listed (a bot check can see them) | WPT `NodeList-Iterable` back to 8/8; a check that `getOwnPropertyNames` gives only indices, failing before | P1.S4f |
+| P1.S4g | ChatGPT: the Octane #77 rejection in `unauth-mweb/assets/a-*.js`; find what it needs | a test that fails before; `chatgpt.open` finds `#prompt-textarea` | P1.S4f |
 | P1.S5 | X: why the profile page and `/i/flow/login` fail (the failing API call and what it wants) | a card with the cause; then one step per cause | P0.S3 |
 | P1.S6 | Google sign-in for YouTube: try it; record where it stops | a card; then one step per cause | P1.S2 |
 | P1.S7 | Twitch and ChatGPT sign-in: the same | a card each | P1.S2 |
@@ -165,6 +169,18 @@ presses buttons and opens menus, and each answers.
 | P2.S9 | `<dialog>.showModal` and popover, if P2.S1 or P0.S5 shows a menu needs them | WPT subset | P2.S1 |
 | P2.S10 | P2.S1's test passes; the three YouTube input journeys are green | `daily.py run --site youtube` | all above |
 | P2.S11 | `input::window_pointer_lock` fails at origin/main too (found 2026-11-30): `move:70,90,13,-7` under pointer lock gives an extra `pointermove m0,0` before the real `m13,-7` | the test passes | – |
+
+### P2b: it looks as in Chrome
+
+Outcome: the five sites' pages look as in Chrome; the owner reported
+(2026-11-30) styles that are plainly wrong. The journeys check that
+elements exist, not how they look, so this needs its own measure.
+
+| Step | Change | Verify | After |
+|---|---|---|---|
+| P2b.S1 | (main) the visual gap: the sites' logged-out pages (YouTube home, watch, results; Twitch front, channel; X front; any Claude or ChatGPT page that loads) in Dweller (`dump --save`, 1280×800) and in a fresh headless Chrome at the same size; `unsupported` `css_property` / `css_value` counts from telemetry; each visible difference ranked by area, with the CSS feature behind it (Chrome's computed style against ours) | a card with the ranked list and the image pairs; no code change | – |
+| P2b.S2… | one step per top cause from S1: a fixture page with its expected rendering, which fails before and passes after; the S1 page is compared again | the fixture test; the S1 pair | P2b.S1 |
+| P2b.Sn | the S1 pages again: none of the top differences left | the S1 pairs | all above |
 
 ### P3: it answers in time
 
@@ -261,6 +277,10 @@ what goes wrong is a card the next morning without the owner writing it.
 | P1.S4b | 21df3b43 | ClientHello as Chrome 158's (`browser/net/client-hello.aye` + a 21-line libcurl patch for ALPS and ECH GREASE): `net_client_hello` failed before (`t13d1710h2`), passes after; live (main): JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99` equals Chrome's on two connections with different extension order. 51764 is trust_anchors (sent empty, as BoringSSL documents) |
 | P1.S0t | 1d11928e, 97c5fe3e, 444ca511, 9cc9e0f8 | CI's `check_taste.py` failed on P0 and P1 code (pushed to main past the checks): ~300 comment lines, 160 blank-line, 40 long functions. Split by the code-taste rules into one-function files, design notes moved to `docs/browser.md` (Identity, `DWELLER_READS`, `--events`); check passes; full suite 454 passed, 1 failed (`window_pointer_lock`, P2.S11); JA4 still Chrome's |
 | P1.S4c | 657a54a7 | HTTP/2 as Chrome 158 (3 patches: curl SETTINGS/window/priority, pseudo-header order, nghttp2 request priority) and Chrome's header order and values: `net_h2_frames` failed before, passes after; live (main): akamai `1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p` equals Chrome's, JA4 still Chrome's. Decided (main): `application/signed-exchange` dropped from Accept (decision 3: not supported). Owner asked why Chrome: research found Ladybird keeps its token in a Chrome-compatible UA, does not copy Chrome's TLS, and passed Turnstile by web-compat fixes; Cloudflare runs a Browser Developer Program (owner to apply). So P1.S4d is an A/B: Chrome ClientHello against BoringSSL defaults; if TLS does not change the result, the Chrome ClientHello goes |
+| P1.S4d | (main) | A/B, live, empty profile, 5 rounds each: ChatGPT past Cloudflare 5/5 with Chrome's ClientHello, 2/5 with BoringSSL defaults (3 stuck at "Verifying...", `401` from challenges.cloudflare.com); Claude reaches its sign-in script 5/5 with either; Twitch front PASS 3/4. Decided: Chrome's ClientHello stays. Before S4c both sites stopped at Cloudflare. What stops them now is our JS: P1.S4e, P1.S4f. ChatGPT's buttons show the P2b gap (text at the top of pill buttons) |
+| P1.S4e | 31b1064e | private names per class body (a subclass's `#n` replaced the base's `#n = new Map` in claude.ai's signin.js): `303_private_names_per_class` failed before, passes after; js_conformance, test262_runner, `--module js` pass. Live (main, screenshot): claude.ai/login draws the full sign-in form, 0 evidence lines; `claude.open` now waits on sign-in (owner). Its email placeholder sits at the top of the box (the P2b gap). Found: direct eval in a class method lost private names (regression, P1.S4e2); a class evaluated twice shares its private names (spec gap, existed before, left) |
+| P1.S4e2 | 96f21cdf | direct eval in a class body resolves the enclosing classes' private names (innermost wins, undeclared is a SyntaxError): `304_private_names_in_eval` failed before, passes after (= node); js_conformance, test262_runner, `--module js` pass. Left (existed before 31b1064e): `#x` in indirect eval, `new Function` or outside any class gives undefined instead of a SyntaxError |
+| P1.S4f | 84848129 | `querySelectorAll` returns a static NodeList (it was a plain Array; chatgpt.com line 149 calls `a.item(a.length-1)`): `jsdom/static_node_list` failed before, passes after; WPT dom/nodes NodeList+querySelector net +6, but `NodeList-Iterable` 7/8 to 6/8 (Object.keys gives `[]`: host objects cannot list index keys; P1.S4f2). Live: the `a.item` error is gone; the first error is now Octane #77 in `unauth-mweb/assets/a-*.js:2` (P1.S4g). Left: the extra list slot per call is unmeasured (jsbench `dom` A/B when the machine is quiet) |
 
 ### P0.S5: the first run (2026-11-30 08:30, live, real window, empty profile)
 
